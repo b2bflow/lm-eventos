@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { MessageSquare, Sparkles, User, CheckCircle2, Clock, Search, Loader2, BadgeCheck, UserCheck, Archive, ArrowLeft, Users, FileText } from "lucide-react";
+import { MessageSquare, Sparkles, User, CheckCircle2, Clock, Search, Loader2, BadgeCheck, UserCheck, Archive, ArrowLeft, Users, FileText, Check, CheckCheck, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_SOLID, OWNER_LABELS, conversationResponsible, resolveStage } from "@/constants/mappings";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -33,6 +34,8 @@ interface Conversation {
   group?: boolean;
   /** Tags (etiquetas) do cliente. */
   tags?: string[];
+  /** Pode entrar na seleção para finalizar várias (conversa aberta; contato sem conversa não). */
+  selectable?: boolean;
 }
 
 export type ConversationListItem = Conversation;
@@ -55,6 +58,11 @@ interface ConversationListProps {
   /** Responsável ("" todas, ia, sdr, erica, lucia ou none), quem atende (IA/operador) e Orçamentos IA. */
   filters?: ConversationFilters;
   onFiltersChange?: (filters: ConversationFilters) => void;
+  /** Seleção para finalizar várias conversas: Shift (ou Ctrl/Cmd) + clique marca e desmarca. */
+  bulkSelectedIds?: string[];
+  onBulkToggle?: (id: string) => void;
+  onBulkClear?: () => void;
+  onBulkClose?: () => void;
 }
 
 const getStatusDisplay = (status: string | undefined) => {
@@ -66,7 +74,10 @@ export function ConversationList({
   conversations, selectedId, onSelect, onToggleTag,
   activeTab, onTabChange, search, onSearchChange, internalFolder,
   onLoadMore, hasMore, isLoading, isLoadingMore, filters = {}, onFiltersChange,
+  bulkSelectedIds = [], onBulkToggle, onBulkClear, onBulkClose,
 }: ConversationListProps) {
+  const bulkSelected = new Set(bulkSelectedIds);
+  const bulkCount = bulkSelectedIds.length;
   const inInternalFolder = activeTab === "INTERNAL";
   const showInternalFolderRow = activeTab === "OPEN" && !search.trim() && !!internalFolder?.total;
   // A aba e a busca são filtradas no backend; a lista já chega filtrada e paginada.
@@ -184,6 +195,23 @@ export function ConversationList({
         )}
       </div>
 
+      {bulkCount > 0 && (
+        <div className="mx-3 mt-3 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 flex-shrink-0"
+          role="toolbar" aria-label="Conversas selecionadas">
+          <span className="flex-1 min-w-0 text-sm font-semibold text-foreground">
+            {bulkCount} {bulkCount === 1 ? "selecionada" : "selecionadas"}
+            <span className="block text-[11px] font-normal text-muted-foreground truncate">Shift + clique marca ou desmarca</span>
+          </span>
+          <Button size="sm" className="gap-1.5" onClick={onBulkClose}>
+            <CheckCheck className="w-4 h-4" /> Finalizar
+          </Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onBulkClear} title="Limpar seleção (Esc)"
+            aria-label="Limpar seleção">
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+      )}
+
       <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-2">
         {showInternalFolderRow && (
           <button type="button" onClick={() => onTabChange("INTERNAL")}
@@ -215,14 +243,23 @@ export function ConversationList({
           filteredConversations.map((conv) => {
             const statusInfo = getStatusDisplay(conv.customer_status);
             const responsible = conversationResponsible(conv.tag, conv.assignee);
+            const bulkMarked = bulkSelected.has(conv.id);
+            // Shift (ou Ctrl/Cmd) + clique: marca para finalizar várias; o clique simples abre a conversa
+            const bulkClick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
+              !!onBulkToggle && !!conv.selectable && (e.shiftKey || e.ctrlKey || e.metaKey);
 
             return (
               <div
                 key={conv.id}
-                onClick={() => onSelect(conv.id)}
+                // Shift + clique selecionaria o texto da lista: o mouse down já sai sem isso
+                onMouseDown={(e) => { if (bulkClick(e)) e.preventDefault(); }}
+                onClick={(e) => (bulkClick(e) ? onBulkToggle!(conv.id) : onSelect(conv.id))}
+                aria-selected={bulkCount > 0 ? bulkMarked : undefined}
                 className={cn(
                   "p-3 rounded-xl cursor-pointer transition-all group border",
-                  selectedId === conv.id
+                  bulkMarked
+                    ? "bg-primary/15 border-primary/50 ring-1 ring-primary/40 shadow-sm"
+                    : selectedId === conv.id
                     ? "bg-primary/10 border-primary/30 shadow-sm"
                     : "bg-card/50 border-transparent hover:bg-card hover:border-border/50"
                 )}
@@ -230,13 +267,14 @@ export function ConversationList({
                 <div className="flex items-start gap-3">
                   <Avatar className={cn(
                     "w-10 h-10 border transition-transform shrink-0", 
-                    selectedId === conv.id ? "border-primary" : "border-border/50 group-hover:scale-105"
+                    bulkMarked || selectedId === conv.id ? "border-primary" : "border-border/50 group-hover:scale-105"
                   )}>
                     <AvatarFallback className={cn(
                       "font-bold",
-                      selectedId === conv.id ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
+                      bulkMarked || selectedId === conv.id ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
                     )}>
-                      {conv.group ? <Users className="w-4 h-4" /> : conv.name.substring(0, 2).toUpperCase()}
+                      {bulkMarked ? <Check className="w-5 h-5" aria-label="Selecionada" />
+                        : conv.group ? <Users className="w-4 h-4" /> : conv.name.substring(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
                   

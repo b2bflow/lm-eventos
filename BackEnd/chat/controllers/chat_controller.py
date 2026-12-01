@@ -414,6 +414,23 @@ def _team_action(fn):
     return wrapper
 
 
+class ConversationBulkCloseController(APIView):
+    """POST /chat/conversations/close/ {ids: [...], final_customer_status: null | WON | LOST}: finaliza várias
+    conversas de uma vez. Responde {closed, skipped, failed} com os ids de cada grupo."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            result = ChatContainer.get_conversation_service().close_conversations(
+                request.data.get('ids'), request.data.get('final_customer_status'), user=request.user)
+            return Response(result)
+        except ValueError as ve:
+            return Response({"detail": str(ve)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            logger.error(f"[ChatController] Falha ao finalizar conversas em lote: {e}")
+            return Response({"detail": "Erro interno."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class ConversationModeController(APIView):
     """POST /chat/conversations/<id>/mode/ {mode: AGENTE (retomar IA) | OPERADOR (assumir)}."""
     permission_classes = [IsAuthenticated]

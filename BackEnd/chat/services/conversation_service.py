@@ -8,6 +8,7 @@ from chat.repositories.message_repository import MessageRepository
 from chat.interfaces.chat_service_interface import IConversationService
 from crm.services.quote_service import QuoteService
 from crm.models.custumer_model import Customer
+from bson import ObjectId
 from mongoengine.errors import DoesNotExist, ValidationError
 
 
@@ -116,6 +117,34 @@ class ConversationService(IConversationService):
             logger.error(f"[ConversationService] Erro ao atualizar conversa: {e}")
             raise e
         
+    BULK_CLOSE_MAX = 200
+
+    def close_conversations(self, conversation_ids, final_status=None, user=None) -> dict:
+        """Finaliza várias conversas de uma vez (seleção com Shift+clique no WhatsApp), com o mesmo resultado para
+        todas, pelo mesmo caminho do "Finalizar" de uma conversa: None = só fecha; WON/LOST também fecha o orçamento.
+        Conversa que não existe ou já não está aberta vai em `skipped`; erro em uma não impede as outras."""
+        if not isinstance(conversation_ids, list) or not conversation_ids:
+            raise ValueError("Escolha ao menos uma conversa.")
+        if len(conversation_ids) > self.BULK_CLOSE_MAX:
+            raise ValueError(f"Finalize até {self.BULK_CLOSE_MAX} conversas por vez.")
+        if final_status not in (None, "", "WON", "LOST"):
+            raise ValueError("Resultado inválido: use Venda, Perdido ou nenhum.")
+
+        closed, skipped, failed = [], [], []
+        for conversation_id in dict.fromkeys(str(i) for i in conversation_ids):
+            conversation = self.conversation_repo.get_by_id(conversation_id) if ObjectId.is_valid(conversation_id) else None
+            if not conversation or conversation.status != 'OPEN':
+                skipped.append(conversation_id)
+                continue
+            try:
+                self.update_conversation(
+                    conversation_id, {"status": "CLOSED", "final_customer_status": final_status or None}, user=user)
+                closed.append(conversation_id)
+            except Exception as e:
+                logger.error(f"[ConversationService] Falha ao finalizar a conversa {conversation_id} em lote: {e}")
+                failed.append(conversation_id)
+        return {"closed": closed, "skipped": skipped, "failed": failed}
+
     def mark_conversation_as_read(self, conversation_id: str):
         try:
             conversation = self.conversation_repo.get_by_id(conversation_id)

@@ -1,6 +1,7 @@
 from django.urls import path
 from chat.controllers.chat_controller import (
-    ConversationAssignController, ConversationCallController, ConversationInternalController, ConversationModeController,
+    ConversationAssignController, ConversationBulkCloseController, ConversationCallController,
+    ConversationInternalController, ConversationModeController,
     ConversationNoteController,
     ChatFileDownloadView, ConversationViewSet, MessageFileUploadView, MessageViewSet,
 )
@@ -45,6 +46,8 @@ urlpatterns = [
     path('conversations/', conversation_list, name='conversation-list'),
     path('contacts/search/', contact_search, name='chat-contact-search'),
     path('conversations/start/', conversation_start, name='conversation-start'),
+    # Antes de conversations/<pk>/: senão "close" vira o id de uma conversa
+    path('conversations/close/', ConversationBulkCloseController.as_view(), name='conversation-bulk-close'),
     path('conversations/<str:pk>/', conversation_detail, name='conversation-detail'),
     path('conversations/<str:pk>/mode/', ConversationModeController.as_view(), name='conversation-mode'),
     path('conversations/<str:pk>/assign/', ConversationAssignController.as_view(), name='conversation-assign'),

@@ -113,6 +113,9 @@ export default function WhatsApp() {
   const [closeStatus, setCloseStatus] = useState<"WON" | "LOST" | null>(null);
   const [closeContractValue, setCloseContractValue] = useState("");
   const [closeNotes, setCloseNotes] = useState("");
+  // Seleção para finalizar várias conversas (Shift + clique na lista); o diálogo de finalizar vale para elas
+  const [bulkIds, setBulkIds] = useState<string[]>([]);
+  const [bulkClosing, setBulkClosing] = useState(false);
   const [contactCandidates, setContactCandidates] = useState<ContactSearchResult[]>([]);
   const [startingCustomerId, setStartingCustomerId] = useState<string | null>(null);
   const { data: lmSettings } = useLmSettings();
@@ -358,8 +361,9 @@ export default function WhatsApp() {
       context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
       apiError(error, "Não foi possível finalizar a conversa.");
     },
-    onSuccess: () => {
+    onSuccess: (_data, { id }) => {
       toast.success("Conversa finalizada!");
+      setBulkIds((ids) => ids.filter((x) => x !== id));
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
       setIsCloseDialogOpen(false);
@@ -370,6 +374,60 @@ export default function WhatsApp() {
     },
     onSettled: () => refreshFirstConversationPages(queryClient),
   });
+
+  const bulkCloseMutation = useMutation({
+    mutationFn: async ({ ids, finalStatus }: { ids: string[]; finalStatus: "WON" | "LOST" | null }) =>
+      (await api.post<{ closed: string[]; skipped: string[]; failed: string[] }>("/chat/conversations/close/", {
+        ids, final_customer_status: finalStatus,
+      })).data,
+    // Otimista como o Finalizar de uma: as selecionadas saem da lista na hora
+    onMutate: async ({ ids }) => {
+      discardPendingConversationRefreshes();
+      await queryClient.cancelQueries({ queryKey: ["conversations"], predicate: (q) => q.state.data !== undefined });
+      const previous = queryClient.getQueriesData<ConversationsData>({ queryKey: ["conversations"] });
+      ids.forEach((id) => removeConversationFromCache(queryClient, id));
+      return { previous };
+    },
+    onError: (error, _vars, context) => {
+      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      apiError(error, "Não foi possível finalizar as conversas.");
+    },
+    onSuccess: ({ closed, failed }) => {
+      const total = closed.length;
+      if (total) toast.success(total === 1 ? "1 conversa finalizada!" : `${total} conversas finalizadas!`);
+      // As que falharam voltam para a lista na recarga abaixo e continuam selecionadas
+      if (failed.length) toast.error(`${failed.length} não ${failed.length === 1 ? "foi finalizada" : "foram finalizadas"}. Tente de novo.`);
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
+      setBulkIds(failed);
+      setIsCloseDialogOpen(false);
+      setCloseStatus(null);
+      setCloseContractValue("");
+      setCloseNotes("");
+      if (selectedConversationId && closed.includes(selectedConversationId)) setSelectedConversationId(null);
+    },
+    onSettled: () => refreshFirstConversationPages(queryClient),
+  });
+
+  const toggleBulk = (id: string) =>
+    setBulkIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  const openCloseDialog = (bulk: boolean) => {
+    setBulkClosing(bulk);
+    setIsCloseDialogOpen(true);
+  };
+  // Trocar de aba (Abertas, Fechadas, Chats internos) limpa a seleção; busca e filtros não, para ir juntando
+  const changeTab = (tab: ConversationTab) => {
+    setActiveTab(tab);
+    setBulkIds([]);
+  };
+
+  // Esc limpa a seleção (com o diálogo de finalizar aberto, o Esc só fecha o diálogo)
+  useEffect(() => {
+    if (!bulkIds.length || isCloseDialogOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setBulkIds([]); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bulkIds.length, isCloseDialogOpen]);
 
   const openConversationMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -400,6 +458,10 @@ export default function WhatsApp() {
   };
 
   const handleCloseConversation = () => {
+    if (bulkClosing) {
+      if (bulkIds.length) bulkCloseMutation.mutate({ ids: bulkIds, finalStatus: closeStatus });
+      return;
+    }
     if (!selectedConversationId) return;
     closeConversationMutation.mutate({
       id: selectedConversationId,
@@ -485,6 +547,7 @@ export default function WhatsApp() {
       internal: !!c.customer_internal_chat,
       group: !!c.customer_whatsapp_group,
       tags: c.customer_tags,
+      selectable: c.status === "OPEN",
     }));
     contactCandidates.forEach((contact) =>
       items.push({
@@ -527,7 +590,7 @@ export default function WhatsApp() {
                 onSelect={handleSelectListItem}
                 onToggleTag={handleToggleTag}
                 activeTab={activeTab}
-                onTabChange={setActiveTab}
+                onTabChange={changeTab}
                 internalFolder={internalFolder}
                 search={searchInput}
                 onSearchChange={setSearchInput}
@@ -535,6 +598,10 @@ export default function WhatsApp() {
                 filters={listFilters}
                 onFiltersChange={setListFilters}
                 hasMore={!!hasMoreConversations}
+                bulkSelectedIds={bulkIds}
+                onBulkToggle={toggleBulk}
+                onBulkClear={() => setBulkIds([])}
+                onBulkClose={() => openCloseDialog(true)}
                 isLoading={isLoadingConversations}
                 isLoadingMore={isFetchingMoreConversations || !!startingCustomerId}
               />
@@ -581,7 +648,7 @@ export default function WhatsApp() {
                   isClosed={isClosed}
                   onCloseConversation={() => (isGroup
                     ? closeConversationMutation.mutate({ id: selectedConversationId })
-                    : setIsCloseDialogOpen(true))}
+                    : openCloseDialog(false))}
                   onOpenConversation={() => openConversationMutation.mutate(selectedConversationId!)}
                   onLoadOlder={handleLoadOlderMessages}
                   hasOlder={!!hasOlderMessages}
@@ -610,7 +677,7 @@ export default function WhatsApp() {
               conversation_id: selectedConversationObj.id
           }}
           onEdit={() => setIsEditLeadOpen(true)}
-          onCloseConversation={() => setIsCloseDialogOpen(true)}
+          onCloseConversation={() => openCloseDialog(false)}
           isClosed={isClosed}
           onSelectConversation={handleSelectConversation}
           onAssign={(assignee) => assignMutation.mutate({ id: selectedConversationObj.id, assignee })}
@@ -644,7 +711,11 @@ export default function WhatsApp() {
       <Dialog open={isCloseDialogOpen} onOpenChange={setIsCloseDialogOpen}>
         <DialogContent className="glass border-border/50 sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Finalizar Atendimento</DialogTitle>
+            <DialogTitle>
+              {bulkClosing
+                ? `Finalizar ${bulkIds.length} ${bulkIds.length === 1 ? "conversa" : "conversas"}`
+                : "Finalizar Atendimento"}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
@@ -667,13 +738,27 @@ export default function WhatsApp() {
               </Button>
             </div>
 
-            {!closeStatus && (
+            {bulkClosing && (
               <p className="text-xs text-muted-foreground">
-                Sem escolher Venda ou Perdido, a conversa só é finalizada. O lead e o orçamento continuam como estão.
+                O resultado escolhido vale para todas as selecionadas. Grupos do WhatsApp só são finalizados.
               </p>
             )}
 
-            {closeStatus === "WON" && (
+            {!closeStatus && (
+              <p className="text-xs text-muted-foreground">
+                {bulkClosing
+                  ? "Sem escolher Venda ou Perdido, as conversas só são finalizadas. Leads e orçamentos continuam como estão."
+                  : "Sem escolher Venda ou Perdido, a conversa só é finalizada. O lead e o orçamento continuam como estão."}
+              </p>
+            )}
+
+            {closeStatus === "WON" && bulkClosing && (
+              <p className="text-xs text-muted-foreground">
+                O valor fechado fica em branco. Para informar o valor, finalize uma conversa por vez.
+              </p>
+            )}
+
+            {closeStatus === "WON" && !bulkClosing && (
               <Input
                 type="number"
                 min="0"
@@ -687,7 +772,8 @@ export default function WhatsApp() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCloseDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleCloseConversation} disabled={closeConversationMutation.isPending}>
+            <Button onClick={handleCloseConversation}
+              disabled={closeConversationMutation.isPending || bulkCloseMutation.isPending}>
               Finalizar
             </Button>
           </DialogFooter>
