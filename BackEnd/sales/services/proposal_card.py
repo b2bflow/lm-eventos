@@ -1,6 +1,7 @@
 """O que foi preenchido na calculadora, resumido para o card do funil (proposta atual do lead)."""
 from datetime import timedelta
 
+from sales.formatting import event_time_label
 from sales.services.proposal_pdf import VENUE_MAX
 from sales.services.quote_calculator import fmt_qty
 
@@ -31,7 +32,7 @@ def proposal_card_details(proposal) -> dict:
     start = proposal.period_start.date() if proposal.period_start else None
     last = (proposal.period_end - timedelta(days=1)).date() if proposal.period_end else None
     inputs = proposal.inputs or {}
-    event_time = str(inputs.get("event_time") or "").strip()[:40]
+    event_time = event_time_label(inputs)
     venue = str(inputs.get("venue") or "").strip()[:VENUE_MAX]
     return {
         "start": start.isoformat() if start else None,

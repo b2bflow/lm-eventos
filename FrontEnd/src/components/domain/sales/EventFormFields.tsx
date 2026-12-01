@@ -90,10 +90,16 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
                 onChange={(e) => set("end_date", e.target.value)} />
             </div>
           )}
+          {/* Campos de hora: o PDF sai sempre no mesmo formato ("19h às 23h"); só o início é obrigatório */}
           <div className="space-y-1 flex-1 min-w-[8.5rem]">
-            <Label htmlFor={id("horario")} className="text-xs whitespace-nowrap">Horário (opcional)</Label>
-            <Input id={id("horario")} value={form.event_time} maxLength={40} placeholder="Ex.: 19h às 23h"
-              onChange={(e) => set("event_time", e.target.value)} />
+            <Label htmlFor={id("hora-inicio")} className="text-xs whitespace-nowrap">Hora de início</Label>
+            <Input id={id("hora-inicio")} type="time" value={form.start_time} required
+              aria-invalid={!form.start_time} onChange={(e) => set("start_time", e.target.value)} />
+          </div>
+          <div className="space-y-1 flex-1 min-w-[8.5rem]">
+            <Label htmlFor={id("hora-fim")} className="text-xs whitespace-nowrap">Hora de término (opcional)</Label>
+            <Input id={id("hora-fim")} type="time" value={form.end_time} disabled={!form.start_time}
+              onChange={(e) => set("end_time", e.target.value)} />
           </div>
         </div>
         <div className="col-span-2 sm:col-span-3">

@@ -1,6 +1,6 @@
 """Estoque maleável: cadastro e remoção pela tela, ajuste de quantidade, ficha com observações,
 reserva manual e opcional (liga/desliga nas configurações) e busca por nome."""
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from io import StringIO
 
 import pytest
@@ -16,6 +16,11 @@ URL = "/api/v1/inventory"
 @pytest.fixture
 def stock():
     call_command("seed_inventory", stdout=StringIO())
+
+
+def future_day(offset: int = 0) -> str:
+    """Dia daqui a uns dois meses (ISO), para reservas que precisam continuar valendo quando o teste roda."""
+    return (date.today() + timedelta(days=60 + offset)).isoformat()
 
 
 def _item(code="q30_torre_5m"):
@@ -112,16 +117,18 @@ def test_sdr_cannot_delete_someone_elses_observation(sdr_api, porta_api, stock):
 @pytest.mark.django_db
 def test_manual_reservation_reduces_availability_and_can_be_cancelled(sdr_api, porta_api, stock):
     item = _item()
-    resp = sdr_api.post(f"{URL}/reservations/", {"item_id": str(item.id), "qty": 13, "start": "2026-11-10",
-                                                 "end": "2026-11-12", "client_name": "Show da praça"}, format="json")
+    # Datas futuras: a ficha do item só lista reservas que ainda não terminaram
+    first, middle, last = (future_day(offset) for offset in range(3))
+    resp = sdr_api.post(f"{URL}/reservations/", {"item_id": str(item.id), "qty": 13, "start": first,
+                                                 "end": last, "client_name": "Show da praça"}, format="json")
     assert resp.status_code == 201, resp.data
     assert resp.data["manual"] and resp.data["customer_name"] == "Show da praça"
-    row = next(r for r in sdr_api.get(f"{URL}/items/", {"start": "2026-11-11", "end": "2026-11-11"}).data
+    row = next(r for r in sdr_api.get(f"{URL}/items/", {"start": middle, "end": middle}).data
                if r["code"] == item.code)
     assert row["reserved"] == 13 and row["available"] == 100
 
-    too_much = sdr_api.post(f"{URL}/reservations/", {"item_id": str(item.id), "qty": 101, "start": "2026-11-11",
-                                                     "end": "2026-11-11", "client_name": "Outro"}, format="json")
+    too_much = sdr_api.post(f"{URL}/reservations/", {"item_id": str(item.id), "qty": 101, "start": middle,
+                                                     "end": middle, "client_name": "Outro"}, format="json")
     assert too_much.status_code == 400 and "100" in too_much.data["detail"]
 
     detail = sdr_api.get(f"{URL}/items/{item.id}/").data

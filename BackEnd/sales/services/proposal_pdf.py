@@ -30,7 +30,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as pdf_canvas
 
-from sales.formatting import format_brl
+from sales.formatting import event_time_label, format_brl
 
 # As páginas do Canva entram como JPEG (~1,4 MB por PDF). Com ASCII85 ligado (padrão do ReportLab), cada
 # byte passa por um laço em Python puro (sem o acelerador em C): segundos de CPU por PDF em produção,
@@ -159,8 +159,8 @@ def _event_end(inputs: dict, start) -> date | None:
 
 
 def _event_time(inputs: dict, qualification: dict) -> str:
-    """Horário do evento: o da calculadora (opcional) ou o que a IA coletou na qualificação."""
-    value = inputs.get("event_time") or qualification.get("horario") or qualification.get("horario_evento")
+    """Horário do evento: o da calculadora (início e término) ou o que a IA coletou na qualificação."""
+    value = event_time_label(inputs) or qualification.get("horario") or qualification.get("horario_evento")
     return str(value).strip()[:40] if value and str(value).strip() else "a definir"
 
 

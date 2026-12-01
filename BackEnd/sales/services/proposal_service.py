@@ -17,7 +17,7 @@ from crm.services.business_hours import business_slot, to_local
 from crm.services.notification_service import card_link, format_phone
 from crm.services.pipeline_service import PermissionDeniedError
 from inventory.services.inventory_service import InventoryService
-from sales.formatting import format_brl
+from sales.formatting import format_brl, valid_clock
 from sales.models import STATUS_LABELS, Proposal
 from sales.services.pricing_service import calc_config, effective_price_table
 from sales.services.proposal_pdf import VENUE_MAX, build_pdf_context, file_name as pdf_file_name, render_pdf
@@ -183,7 +183,14 @@ class ProposalService:
         desconto, exceto para a Erica (admin), que pode dar desconto sem pedir aprovação."""
         if mode not in AVAILABLE_MODES:
             raise ValueError("Modo de proposta inválido.")
-        event_time = inputs.get("event_time")  # horário do evento: texto livre e opcional ("19h às 23h")
+        # Horário do evento: hora de início e de término ("19:00"); o término é opcional, mas só vem com o
+        # início. A calculadora exige o início para salvar; `event_time` (texto livre) é das propostas antigas.
+        for key, label in (("start_time", "início"), ("end_time", "término")):
+            if inputs.get(key) not in (None, "") and not valid_clock(inputs.get(key)):
+                raise ValueError(f"Hora de {label} do evento inválida.")
+        if inputs.get("end_time") and not inputs.get("start_time"):
+            raise ValueError("Informe a hora de início do evento.")
+        event_time = inputs.get("event_time")
         if event_time not in (None, "") and (not isinstance(event_time, str) or len(event_time.strip()) > 40):
             raise ValueError("Horário do evento inválido (até 40 caracteres).")
         venue = inputs.get("venue")  # local do evento: texto livre e opcional ("Centro de Convenções")

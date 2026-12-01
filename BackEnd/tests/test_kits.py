@@ -1,4 +1,5 @@
 """Kits do estoque ("Novo kit"): preço do kit, peças no estoque, na reserva e no PDF."""
+from datetime import date, timedelta
 from io import StringIO
 
 import pytest
@@ -108,7 +109,9 @@ def test_kit_in_catalog_and_removed_kit_leaves_calculator(api_client, stock):
 @pytest.mark.django_db
 def test_reserving_a_kit_reserves_every_piece_and_cancels_together(api_client, stock):
     kit = _new_kit(api_client).data
-    period = {"start": "2026-11-20", "end": "2026-11-21", "client_name": "Casamento Ana"}
+    # Datas futuras: a ficha do kit só lista reservas que ainda não terminaram
+    start = date.today() + timedelta(days=60)
+    period = {"start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat(), "client_name": "Casamento Ana"}
     too_many = api_client.post(f"{KITS}{kit['id']}/reserve/", {**period, "qty": 6}, format="json")
     assert too_many.status_code == 400 and "Caixa de som ativa: precisa 12, disponível 10" in too_many.data["detail"]
     assert not InventoryReservation.objects.count()

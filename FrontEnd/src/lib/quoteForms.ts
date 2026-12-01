@@ -10,8 +10,10 @@ export interface EventForm {
   guests: number;
   /** Faixa de som escolhida na seção Som ("" = não escolhida, "nenhum" = sem sistema de som). */
   sound_system: string;
-  /** Horário do evento, texto livre e opcional ("19h às 23h"); vai para o PDF. */
-  event_time: string;
+  /** Hora de início do evento ("19:00"), obrigatória para salvar; vai para o PDF ("19h às 23h"). */
+  start_time: string;
+  /** Hora de término ("23:00"), opcional. */
+  end_time: string;
   /** Local do evento, texto livre e opcional; vai para o PDF e vira o local do lead que ainda não tem um. */
   venue: string;
   /** Data do evento; com `multi_day`, é o primeiro dia. */
@@ -77,7 +79,7 @@ export const SOCIAL_LIGHTS = [
 ];
 
 export const emptyEvent = (variant: EventVariant): EventForm => ({
-  guests: 0, sound_system: "", event_time: "", venue: "", event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
+  guests: 0, sound_system: "", start_time: "", end_time: "", venue: "", event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
   led_m2: 0, led_technician: false, led_structure: 0, backdrop: 0, lights: {}, extra_mics: 0, tp: 0, praticaveis: 0,
   slide_passer: 0, digital_mixer: 0, pass_cable_m: 0,
   sound_enabled: false, stage_video_enabled: false, lighting_enabled: false, operational: ["carga", "descarga", "frete", "alimentacao"],
@@ -109,7 +111,10 @@ export function eventInputs(variant: EventVariant, form: EventForm, isAdmin: boo
   const inputs: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, form[k]]));
   inputs.lights = positive(form.lights);
   if (form.sound_system) inputs.sound_system = form.sound_system;
-  if (form.event_time.trim()) inputs.event_time = form.event_time.trim();
+  if (form.start_time) {
+    inputs.start_time = form.start_time;
+    if (form.end_time) inputs.end_time = form.end_time;
+  }
   if (form.venue.trim()) inputs.venue = form.venue.trim();
   // Data de fim só com a chave ligada e depois do início; sem ela, o evento é de um dia
   inputs.multi_day = form.multi_day;
@@ -123,9 +128,13 @@ export function eventInputs(variant: EventVariant, form: EventForm, isAdmin: boo
 
 /** Proposta salva antes das chaves de serviço: as três seções contavam, então abrem ligadas. */
 export function withServiceDefaults(
-  inputs: Partial<EventForm> & { extra_items?: { code: string; qty: number }[] },
+  inputs: Partial<EventForm> & { extra_items?: { code: string; qty: number }[]; event_time?: string },
 ): Partial<EventForm> {
-  const { extra_items, ...rest } = inputs;
+  const { extra_items, event_time, ...rest } = inputs;
+  // Proposta antiga: o horário era texto livre ("19h às 23h") e vira início e término quando dá para ler
+  const hours = inputs.start_time
+    ? { start_time: inputs.start_time, end_time: inputs.end_time || "" }
+    : parseTimeRange(event_time);
   return {
     ...rest,
     extras: Object.fromEntries((extra_items || []).map((e) => [e.code, e.qty])),
@@ -133,7 +142,7 @@ export function withServiceDefaults(
     end_date: inputs.end_date || "",
     guests: inputs.guests || 0,
     sound_system: inputs.sound_system || "",
-    event_time: inputs.event_time || "",
+    ...hours,
     venue: inputs.venue || "",
     sound_enabled: inputs.sound_enabled ?? true,
     stage_video_enabled: inputs.stage_video_enabled ?? true,
@@ -153,6 +162,19 @@ export function singleProductInputs(form: SingleProductForm, isAdmin: boolean) {
     items: Object.entries(positive(form.items)).map(([code, qty]) => ({ code, qty })),
     manual_adjustment: isAdmin ? form.manual_adjustment : 0,
   };
+}
+
+/** Horário em texto livre (IA ou proposta antiga) como início e término do campo de hora:
+ * "19h às 23h" -> 19:00 e 23:00, "19:30" -> 19:30, "das 19 às 23" -> 19:00 e 23:00; sem hora legível, vazio. */
+export function parseTimeRange(value: unknown): { start_time: string; end_time: string } {
+  if (typeof value !== "string") return { start_time: "", end_time: "" };
+  const clock = (hour: string, minute?: string) => `${hour.padStart(2, "0")}:${minute || "00"}`;
+  let found = [...value.matchAll(/\b([01]?\d|2[0-3])\s*(?:h(?:rs?|s)?|:)\s*([0-5]\d)?/gi)].map((m) => clock(m[1], m[2]));
+  // Só números ("das 19 às 23"): vale quando o texto não tem mais nada numérico
+  if (!found.length && /^\D*\d{1,2}(\D+\d{1,2})?\D*$/.test(value)) {
+    found = [...value.matchAll(/\b([01]?\d|2[0-3])\b/g)].map((m) => clock(m[1]));
+  }
+  return { start_time: found[0] || "", end_time: found[1] || "" };
 }
 
 /** "24/10/2026" ou "2026-10-24..." -> "2026-10-24" */

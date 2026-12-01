@@ -23,7 +23,8 @@ import { SingleProductFields } from "@/components/domain/sales/SingleProductFiel
 import { ContactPicker } from "@/components/domain/contacts/ContactPicker";
 import { InventoryItemDialog } from "@/components/domain/inventory/InventoryItemDialog";
 import {
-  answeredYes, emptyEvent, emptySingleProduct, eventInputs, singleProductInputs, soundTierFor, toIsoDay, withServiceDefaults,
+  answeredYes, emptyEvent, emptySingleProduct, eventInputs, parseTimeRange, singleProductInputs, soundTierFor, toIsoDay,
+  withServiceDefaults,
   type EventForm, type SingleProductForm,
 } from "@/lib/quoteForms";
 
@@ -126,7 +127,8 @@ export default function Calculadora() {
     if (!lead || proposalId) return;
     const q = lead.qualification || {};
     const attachmentKinds = new Set((lead.attachments || []).map((a) => a.kind));
-    const touched = (form: EventForm) => !!form.sound_system || !!form.event_time || !!form.venue || form.guests > 0;
+    const touched = (form: EventForm) =>
+      !!form.sound_system || !!form.start_time || !!form.end_time || !!form.venue || form.guests > 0;
     const pristine = !pickup && !returnDate && !Object.values(items).some((v) => v > 0)
       && !touched(events.corporativo) && !touched(events.social) && !Object.values(single.items).some((v) => v > 0);
     if (pristine) {
@@ -138,14 +140,13 @@ export default function Calculadora() {
     setPickup((v) => v || toIsoDay(q.data_retirada) || "");
     setReturnDate((v) => v || toIsoDay(q.data_devolucao) || "");
     const eventDay = toIsoDay(lead.event_date);
-    // Horário coletado pela IA; o público do lead vira a faixa de som (efeito abaixo)
-    const eventTime = [q.horario_evento, q.horario].find((v): v is string => typeof v === "string" && !!v.trim())
-      ?.trim().slice(0, 40) || "";
+    // Horário coletado pela IA (texto livre) vira início e término; o público do lead vira a faixa de som (efeito abaixo)
+    const hours = parseTimeRange([q.horario_evento, q.horario].find((v) => typeof v === "string" && !!v.trim()));
     // Local do lead (digitado no card ou coletado pela IA)
     const venue = [lead.venue, q.local].find((v): v is string => typeof v === "string" && !!v.trim())
       ?.trim().slice(0, 100) || "";
     const fromLead = (form: EventForm): EventForm => ({
-      ...form, event_date: form.event_date || eventDay, event_time: form.event_time || eventTime,
+      ...form, event_date: form.event_date || eventDay, ...(form.start_time ? {} : hours),
       venue: form.venue || venue,
       guests: form.sound_system ? 0 : form.guests || lead.guest_count || 0,
     });
@@ -237,6 +238,8 @@ export default function Calculadora() {
     : mode === "produto_unico"
       ? !!single.event_date && (inputs as { items: unknown[] }).items.length > 0
       : !!events[mode].event_date || !!lead?.event_date;
+  // Corporativo e social: a hora de início é obrigatória para salvar (o término é opcional); o preço já aparece sem ela
+  const missingStart = (mode === "corporativo" || mode === "social") && !events[mode].start_time;
 
   const preview = useQuery({
     queryKey: ["quote-preview", debounced.mode, debounced.inputs, leadId, proposalId],
@@ -447,12 +450,12 @@ export default function Calculadora() {
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="flex-1" size="lg" variant={preview.data?.locked ? "default" : "outline"}
-              disabled={!leadId || !ready || !preview.data || busy} onClick={() => save.mutate()}>
+              disabled={!leadId || !ready || missingStart || !preview.data || busy} onClick={() => save.mutate()}>
               {save.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
               {preview.data?.requires_meeting ? "Salvar e chamar a Erica" : preview.data?.locked ? "Salvar e pedir aprovação" : "Salvar proposta"}
             </Button>
             {!preview.data?.locked && (
-              <Button className="flex-1" size="lg" disabled={!leadId || !ready || !preview.data || busy}
+              <Button className="flex-1" size="lg" disabled={!leadId || !ready || missingStart || !preview.data || busy}
                 onClick={() => saveAndSend.mutate()}>
                 {saveAndSend.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
                 Enviar ao cliente
@@ -460,6 +463,9 @@ export default function Calculadora() {
             )}
           </div>
           {!leadId && <p className="text-xs text-muted-foreground text-center">Escolha o cliente acima para salvar.</p>}
+          {leadId && missingStart && (
+            <p className="text-xs text-muted-foreground text-center">Informe a hora de início do evento para salvar.</p>
+          )}
         </div>
       </div>
       {isAdmin && (
