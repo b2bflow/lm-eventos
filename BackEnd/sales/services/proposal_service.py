@@ -20,7 +20,7 @@ from inventory.services.inventory_service import InventoryService
 from sales.formatting import format_brl
 from sales.models import STATUS_LABELS, Proposal
 from sales.services.pricing_service import calc_config, effective_price_table
-from sales.services.proposal_pdf import build_pdf_context, file_name as pdf_file_name, render_pdf
+from sales.services.proposal_pdf import VENUE_MAX, build_pdf_context, file_name as pdf_file_name, render_pdf
 from sales.services.quote_calculator import (
     CorporateInput, QuoteResult, SingleProductInput, SocialInput, apply_final_total, calculate_corporativo,
     calculate_porta, calculate_produto_unico, calculate_social, event_guests, rental_periods, sound_system_for,
@@ -106,6 +106,24 @@ def _mirror_value_to_quote(customer: Customer, total: float, sent_at: datetime |
         logger.error(f"[Proposal] Falha ao levar o valor da proposta para a cotação: {e}")
 
 
+def _fill_lead_venue(customer: Customer, venue) -> None:
+    """Local digitado na calculadora vira o local do lead (e da cotação ativa, que o perfil do WhatsApp lê)
+    só quando ele ainda não tem um: o que a IA coletou ou alguém digitou no lead não é trocado."""
+    venue = str(venue or "").strip()
+    if not venue or (customer.venue or "").strip():
+        return
+    now = datetime.utcnow()
+    Customer.objects(id=customer.id).update_one(set__venue=venue, set__updated_at=now)
+    customer.venue = venue
+    try:
+        from crm.repositories.quote_repository import QuoteRepository
+        quote = QuoteRepository().get_active_by_customer(customer)
+        if quote and not (quote.venue or "").strip():
+            type(quote).objects(id=quote.id).update_one(set__venue=venue, set__updated_at=now)
+    except Exception as e:  # o local no lead já está certo; a cotação é só espelho
+        logger.error(f"[Proposal] Falha ao levar o local da proposta para a cotação: {e}")
+
+
 def _proposal(proposal_id: str) -> Proposal:
     try:
         proposal = Proposal.objects(id=ObjectId(proposal_id)).first()
@@ -168,6 +186,9 @@ class ProposalService:
         event_time = inputs.get("event_time")  # horário do evento: texto livre e opcional ("19h às 23h")
         if event_time not in (None, "") and (not isinstance(event_time, str) or len(event_time.strip()) > 40):
             raise ValueError("Horário do evento inválido (até 40 caracteres).")
+        venue = inputs.get("venue")  # local do evento: texto livre e opcional ("Centro de Convenções")
+        if venue not in (None, "") and (not isinstance(venue, str) or len(venue.strip()) > VENUE_MAX):
+            raise ValueError(f"Local do evento inválido (até {VENUE_MAX} caracteres).")
         table = effective_price_table()
         overrides = inputs.get("price_overrides") or {}
         if not isinstance(overrides, dict):
@@ -233,6 +254,7 @@ class ProposalService:
         # a primeira coluna do quadro)
         from crm.services.funnel_entry import enter_funnel
         enter_funnel(customer)
+        _fill_lead_venue(customer, inputs.get("venue"))
         if customer.stage == domain.NEW_LEAD:
             CrmContainer.get_pipeline_service().change_stage(str(customer.id), domain.QUALIFIED, user=user, system=True,
                                                              note="Proposta salva na calculadora.")

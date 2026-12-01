@@ -39,6 +39,7 @@ rl_config.useA85 = 0
 
 ASSETS = Path(__file__).resolve().parent.parent / "pdf_assets"
 CANVA = ASSETS / "canva"
+VENUE_MAX = 100  # local do evento digitado na calculadora (a linha "Local" do PDF encolhe para caber)
 PAGE = (810, 1440)  # tamanho da página exportada do Canva (story 9:16)
 COPPER = HexColor("#D3986B")
 TEXT = white
@@ -161,6 +162,14 @@ def _event_time(inputs: dict, qualification: dict) -> str:
     """Horário do evento: o da calculadora (opcional) ou o que a IA coletou na qualificação."""
     value = inputs.get("event_time") or qualification.get("horario") or qualification.get("horario_evento")
     return str(value).strip()[:40] if value and str(value).strip() else "a definir"
+
+
+def _event_venue(inputs: dict, customer: dict, qualification: dict) -> str:
+    """Local do evento: o da calculadora (opcional), o do lead ou o que a IA coletou na qualificação."""
+    for value in (inputs.get("venue"), customer.get("venue"), qualification.get("local")):
+        if value and str(value).strip():
+            return str(value).strip()[:VENUE_MAX]
+    return "a definir"
 
 
 def _fmt_period(start, end: date | None) -> str:
@@ -326,7 +335,7 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
             header.insert(1, f"Devolução: {_fmt_day(inputs.get('end_date'))}")
     else:
         header = [f"Data do evento: {_fmt_period(event_day, event_end)}",
-                  f"Local: {customer.get('venue') or qualification.get('local') or 'a definir'}",
+                  f"Local: {_event_venue(inputs, customer, qualification)}",
                   f"Horário: {_event_time(inputs, qualification)}"]
 
     price_summary = []

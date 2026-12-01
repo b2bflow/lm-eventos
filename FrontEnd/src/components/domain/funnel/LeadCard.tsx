@@ -1,13 +1,13 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { Archive, ArchiveRestore, BadgeCheck, CalendarDays, Clock, Eye, FileText, Package, Paperclip, Send, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, BadgeCheck, CalendarDays, Clock, Eye, FileText, MapPin, Package, Paperclip, Send, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FLAG_LABELS, OWNER_LABELS, PRODUCT_LABELS } from "@/constants/mappings";
 import { formatBRL, formatDateTime, isOverdue } from "@/lib/format";
 import { openProposalPdf } from "@/hooks/useSales";
-import { leadWhen, useLeadActions, type FunnelLead } from "@/hooks/useFunnel";
+import { leadWhen, leadWhere, useLeadActions, type FunnelLead } from "@/hooks/useFunnel";
 
 // Proposta que pode sair para o cliente (enviada também: reenviar gera o PDF de novo com nova validade)
 const SENDABLE = ["rascunho", "aprovada", "enviada"];
@@ -82,6 +82,7 @@ interface LeadCardContentProps {
 export function LeadCardContent({ lead, onArchive, onUnarchive }: LeadCardContentProps) {
   const value = lead.contract_value || lead.quoted_amount;
   const when = leadWhen(lead);
+  const where = leadWhere(lead);
   return (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -99,6 +100,12 @@ export function LeadCardContent({ lead, onArchive, onUnarchive }: LeadCardConten
           // Datas e horário da calculadora (proposta atual); sem proposta, a data do lead
           <span className="flex items-center gap-1">
             <CalendarDays className="w-3 h-3 shrink-0" /> {when}
+          </span>
+        )}
+        {where && (
+          // Local da calculadora (proposta atual); sem ele, o do lead
+          <span className="flex min-w-0 max-w-full items-center gap-1" title={where}>
+            <MapPin className="w-3 h-3 shrink-0" /> <span className="truncate">{where}</span>
           </span>
         )}
         {lead.ai_qualified_at && (

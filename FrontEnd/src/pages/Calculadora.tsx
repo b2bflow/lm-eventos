@@ -121,12 +121,12 @@ export default function Calculadora() {
     setEvents((e) => ({ ...e, [variant]: { ...e[variant], ...patch } }));
 
   // Pré-preenche com a qualificação do lead só o que ainda está vazio: escolher o cliente depois de
-  // digitar datas, quantidades, horário ou som não pode apagar nada.
+  // digitar datas, quantidades, horário, local ou som não pode apagar nada.
   useEffect(() => {
     if (!lead || proposalId) return;
     const q = lead.qualification || {};
     const attachmentKinds = new Set((lead.attachments || []).map((a) => a.kind));
-    const touched = (form: EventForm) => !!form.sound_system || !!form.event_time || form.guests > 0;
+    const touched = (form: EventForm) => !!form.sound_system || !!form.event_time || !!form.venue || form.guests > 0;
     const pristine = !pickup && !returnDate && !Object.values(items).some((v) => v > 0)
       && !touched(events.corporativo) && !touched(events.social) && !Object.values(single.items).some((v) => v > 0);
     if (pristine) {
@@ -141,8 +141,12 @@ export default function Calculadora() {
     // Horário coletado pela IA; o público do lead vira a faixa de som (efeito abaixo)
     const eventTime = [q.horario_evento, q.horario].find((v): v is string => typeof v === "string" && !!v.trim())
       ?.trim().slice(0, 40) || "";
+    // Local do lead (digitado no card ou coletado pela IA)
+    const venue = [lead.venue, q.local].find((v): v is string => typeof v === "string" && !!v.trim())
+      ?.trim().slice(0, 100) || "";
     const fromLead = (form: EventForm): EventForm => ({
       ...form, event_date: form.event_date || eventDay, event_time: form.event_time || eventTime,
+      venue: form.venue || venue,
       guests: form.sound_system ? 0 : form.guests || lead.guest_count || 0,
     });
     setEvents((e) => ({

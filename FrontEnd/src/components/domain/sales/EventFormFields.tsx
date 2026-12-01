@@ -100,7 +100,12 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
           <SwitchField id={id("multidia")} label="Evento de mais de um dia?" checked={form.multi_day}
             onChange={(v) => set("multi_day", v)} />
         </div>
-        {social && <SwitchField id={id("dj")} label="DJ" checked={form.dj} onChange={(v) => set("dj", v)} />}
+        <div className="col-span-2 sm:col-span-3 space-y-1">
+          <Label htmlFor={id("local")} className="text-xs">Local (opcional)</Label>
+          <Input id={id("local")} value={form.venue} maxLength={100} placeholder="Ex.: Centro de Convenções de Goiânia"
+            onChange={(e) => set("venue", e.target.value)} />
+        </div>
+        {social &&<SwitchField id={id("dj")} label="DJ" checked={form.dj} onChange={(v) => set("dj", v)} />}
       </div>
       {endBeforeStart && <p className="text-xs text-destructive -mt-1">O fim do evento não pode ser antes do início.</p>}
 

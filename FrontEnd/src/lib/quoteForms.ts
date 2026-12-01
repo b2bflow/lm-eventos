@@ -12,6 +12,8 @@ export interface EventForm {
   sound_system: string;
   /** Horário do evento, texto livre e opcional ("19h às 23h"); vai para o PDF. */
   event_time: string;
+  /** Local do evento, texto livre e opcional; vai para o PDF e vira o local do lead que ainda não tem um. */
+  venue: string;
   /** Data do evento; com `multi_day`, é o primeiro dia. */
   event_date: string;
   /** Evento de mais de um dia: liga a data de fim (`end_date`), que vai para o período da reserva. */
@@ -75,7 +77,7 @@ export const SOCIAL_LIGHTS = [
 ];
 
 export const emptyEvent = (variant: EventVariant): EventForm => ({
-  guests: 0, sound_system: "", event_time: "", event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
+  guests: 0, sound_system: "", event_time: "", venue: "", event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
   led_m2: 0, led_technician: false, led_structure: 0, backdrop: 0, lights: {}, extra_mics: 0, tp: 0, praticaveis: 0,
   slide_passer: 0, digital_mixer: 0, pass_cable_m: 0,
   sound_enabled: false, stage_video_enabled: false, lighting_enabled: false, operational: ["carga", "descarga", "frete", "alimentacao"],
@@ -108,6 +110,7 @@ export function eventInputs(variant: EventVariant, form: EventForm, isAdmin: boo
   inputs.lights = positive(form.lights);
   if (form.sound_system) inputs.sound_system = form.sound_system;
   if (form.event_time.trim()) inputs.event_time = form.event_time.trim();
+  if (form.venue.trim()) inputs.venue = form.venue.trim();
   // Data de fim só com a chave ligada e depois do início; sem ela, o evento é de um dia
   inputs.multi_day = form.multi_day;
   if (form.multi_day && form.end_date && form.end_date !== form.event_date) inputs.end_date = form.end_date;
@@ -131,6 +134,7 @@ export function withServiceDefaults(
     guests: inputs.guests || 0,
     sound_system: inputs.sound_system || "",
     event_time: inputs.event_time || "",
+    venue: inputs.venue || "",
     sound_enabled: inputs.sound_enabled ?? true,
     stage_video_enabled: inputs.stage_video_enabled ?? true,
     lighting_enabled: inputs.lighting_enabled ?? true,

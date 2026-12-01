@@ -26,6 +26,8 @@ export interface CardProposal {
   /** Último dia, só quando passa de um dia: fim do evento ou devolução. */
   end?: string | null;
   event_time?: string | null;
+  /** Local do evento digitado na calculadora. */
+  venue?: string | null;
   /** Itens da proposta, prontos para mostrar ("Som até 150 pessoas", "Palco forrado 12 m²"). */
   items?: string[];
 }
@@ -52,6 +54,11 @@ export function leadWhen(lead: FunnelLead): string | null {
     return [dayRange(p.start, p.end), p.event_time].filter(Boolean).join(" · ");
   }
   return lead.event_date ? formatDay(lead.event_date) : null;
+}
+
+/** Onde é o evento, para o card do funil: o local da proposta atual (calculadora) ou o do lead. */
+export function leadWhere(lead: FunnelLead): string | null {
+  return lead.current_proposal?.venue?.trim() || lead.venue?.trim() || null;
 }
 
 export interface FunnelLead {
