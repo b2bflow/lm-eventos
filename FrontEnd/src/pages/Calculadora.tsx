@@ -238,8 +238,6 @@ export default function Calculadora() {
     : mode === "produto_unico"
       ? !!single.event_date && (inputs as { items: unknown[] }).items.length > 0
       : !!events[mode].event_date || !!lead?.event_date;
-  // Corporativo e social: a hora de início é obrigatória para salvar (o término é opcional); o preço já aparece sem ela
-  const missingStart = (mode === "corporativo" || mode === "social") && !events[mode].start_time;
 
   const preview = useQuery({
     queryKey: ["quote-preview", debounced.mode, debounced.inputs, leadId, proposalId],
@@ -451,12 +449,12 @@ export default function Calculadora() {
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="flex-1" size="lg" variant={preview.data?.locked ? "default" : "outline"}
-              disabled={!leadId || !ready || missingStart || !preview.data || busy} onClick={() => save.mutate()}>
+              disabled={!leadId || !ready || !preview.data || busy} onClick={() => save.mutate()}>
               {save.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
               {preview.data?.requires_meeting ? "Salvar e chamar a Erica" : preview.data?.locked ? "Salvar e pedir aprovação" : "Salvar proposta"}
             </Button>
             {!preview.data?.locked && (
-              <Button className="flex-1" size="lg" disabled={!leadId || !ready || missingStart || !preview.data || busy}
+              <Button className="flex-1" size="lg" disabled={!leadId || !ready || !preview.data || busy}
                 onClick={() => saveAndSend.mutate()}>
                 {saveAndSend.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
                 Enviar ao cliente
@@ -464,9 +462,6 @@ export default function Calculadora() {
             )}
           </div>
           {!leadId && <p className="text-xs text-muted-foreground text-center">Escolha o cliente acima para salvar.</p>}
-          {leadId && missingStart && (
-            <p className="text-xs text-muted-foreground text-center">Informe a hora de início do evento para salvar.</p>
-          )}
         </div>
       </div>
       {isAdmin && (

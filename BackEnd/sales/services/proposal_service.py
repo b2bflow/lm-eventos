@@ -205,8 +205,8 @@ class ProposalService:
         desconto, exceto para a Erica (admin), que pode dar desconto sem pedir aprovação."""
         if mode not in AVAILABLE_MODES:
             raise ValueError("Modo de proposta inválido.")
-        # Horário do evento: hora de início e de término ("19:00"); o término é opcional, mas só vem com o
-        # início. A calculadora exige o início para salvar; `event_time` (texto livre) é das propostas antigas.
+        # Horário do evento: hora de início e de término ("19:00"), ambas opcionais, mas o término só vem com o
+        # início. `event_time` (texto livre) é das propostas antigas.
         for key, label in (("start_time", "início"), ("end_time", "término")):
             if inputs.get(key) not in (None, "") and not valid_clock(inputs.get(key)):
                 raise ValueError(f"Hora de {label} do evento inválida.")
