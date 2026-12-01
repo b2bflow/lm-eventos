@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FUNNEL_STAGE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_STYLES, OWNER_LABELS, PRODUCT_LABELS } from "@/constants/mappings";
-import { formatBRL, formatDateTime, formatDay, phoneDisplay } from "@/lib/format";
-import { useFunnelList, type FunnelFilters } from "@/hooks/useFunnel";
+import { formatBRL, formatDateTime, phoneDisplay } from "@/lib/format";
+import { leadWhen, useFunnelList, type FunnelFilters } from "@/hooks/useFunnel";
 
 /** Funil em lista: os mesmos leads e filtros do quadro, numa tabela só (mais recentes primeiro). */
 export function FunnelListView({ filters, onOpen }: { filters: FunnelFilters; onOpen: (id: string) => void }) {
@@ -57,7 +57,7 @@ export function FunnelListView({ filters, onOpen }: { filters: FunnelFilters; on
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{OWNER_LABELS[lead.owner || "sdr"]}</TableCell>
-                  <TableCell className="whitespace-nowrap">{lead.event_date ? formatDay(lead.event_date) : "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{leadWhen(lead) || "—"}</TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">{value > 0 ? formatBRL(value) : "—"}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {formatDateTime(lead.last_interaction_at || lead.updated_at)}

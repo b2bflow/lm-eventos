@@ -49,7 +49,8 @@ def test_context_follows_the_three_canva_models():
     kwargs = dict(valid_until=datetime(2026, 10, 21), issued_at=datetime(2026, 10, 16))
     social = build_pdf_context(social_proposal(), {"name": "Michele Cabral", "celebration_type": "Casamento"}, SETTINGS,
                                **kwargs)
-    assert social["cover_name"] == "MICHELE CABRAL" and social["cover_date"] == "21/NOVEMBRO/2026"
+    # Capa: nome e data de emissão (a data do evento fica na página do orçamento)
+    assert social["cover_name"] == "MICHELE CABRAL" and social["cover_date"] == "16/OUTUBRO/2026"
     assert social["total_label"] == "INVESTIMENTO" and "seu casamento" in social["mission"][0]
     party = build_pdf_context(social_proposal(), {"name": "Ana", "celebration_type": "Aniversário"}, SETTINGS, **kwargs)
     assert "casamento" not in " ".join(party["mission"]) and "seu evento" in party["mission"][0]
@@ -57,28 +58,27 @@ def test_context_follows_the_three_canva_models():
     assert corporate["total_label"] == "CUSTO TOTAL" and "ambiente envolvente" in corporate["mission"][-1]
     structure = build_pdf_context({"mode": "porta", "inputs": {}, "lines": [], "costs": [], "total": 300},
                                   {"name": "Lucas"}, SETTINGS)
-    assert structure["cover_name"] is None and structure["cover_date"] is None
+    assert structure["cover_name"] == "LUCAS" and structure["cover_date"]
     assert structure["mission"][0].startswith("Nossa missão é planejar, organizar")
 
 
-def test_multi_day_event_shows_the_period_on_header_and_cover():
+def test_multi_day_event_shows_the_period_on_the_price_page_and_the_issue_day_on_the_cover():
     kwargs = dict(valid_until=datetime(2026, 10, 21), issued_at=datetime(2026, 10, 16))
     inputs = {"event_date": "2026-11-21", "multi_day": True, "end_date": "2026-11-23", "guests": 150}
     wedding = build_pdf_context(social_proposal(inputs=inputs), {"name": "Ana", "celebration_type": "Casamento"},
                                 SETTINGS, **kwargs)
     assert wedding["header"][0] == "Data do evento: 21/11/2026 a 23/11/2026"
-    assert wedding["cover_date"] == "21 A 23/NOVEMBRO/2026"
+    assert wedding["cover_date"] == "16/OUTUBRO/2026"
     corporate = build_pdf_context({**social_proposal(inputs=inputs), "mode": "corporativo"}, {"name": "Leandro"},
                                   SETTINGS, **kwargs)
-    assert corporate["cover_date"] == "21 A 23 DE NOVEMBRO"
+    assert corporate["cover_date"] == "16 DE OUTUBRO"
     turn = {**inputs, "event_date": "2026-11-30", "end_date": "2026-12-01"}
     corporate = build_pdf_context({**social_proposal(inputs=turn), "mode": "corporativo"}, {"name": "Leandro"},
                                   SETTINGS, **kwargs)
-    assert corporate["cover_date"] == "30 DE NOVEMBRO A 01 DE DEZEMBRO"
     assert corporate["header"][0] == "Data do evento: 30/11/2026 a 01/12/2026"
     new_year = build_pdf_context(social_proposal(inputs={**inputs, "event_date": "2026-12-31", "end_date": "2027-01-01"}),
                                  {"name": "Ana", "celebration_type": "Casamento"}, SETTINGS, **kwargs)
-    assert new_year["cover_date"] == "31/DEZEMBRO/2026 A 01/JANEIRO/2027"
+    assert new_year["header"][0] == "Data do evento: 31/12/2026 a 01/01/2027"
     same_day = build_pdf_context(social_proposal(inputs={**inputs, "end_date": "2026-11-21"}), {"name": "Ana"},
                                  SETTINGS, **kwargs)
     assert same_day["header"][0] == "Data do evento: 21/11/2026"
@@ -131,12 +131,14 @@ def test_context_porta_and_single_product():
 
 
 def test_render_pdf_has_cover_static_pages_and_value():
-    ctx = build_pdf_context(social_proposal(), {"name": "Ana Paula"}, SETTINGS, valid_until=datetime(2026, 10, 21))
+    ctx = build_pdf_context(social_proposal(), {"name": "Ana Paula"}, SETTINGS, valid_until=datetime(2026, 10, 21),
+                            issued_at=datetime(2026, 10, 16))
     trace = []
     data = render_pdf(ctx, compress=False, trace=trace)
     assert data.startswith(b"%PDF")
     assert data.count(b"/Type /Page\n") + data.count(b"/Type /Page ") >= 5  # capa, missão, referências, preços, contato
-    assert "INVESTIMENTO: R$ 12.680,00" in trace and "ANA PAULA" in trace and "21/NOVEMBRO/2026" in trace
+    assert "INVESTIMENTO: R$ 12.680,00" in trace and "ANA PAULA" in trace and "16/OUTUBRO/2026" in trace
+    assert "21/NOVEMBRO/2026" not in trace  # a data do evento não vai na capa
     assert "Data do evento: 21/11/2026" in trace and "ESTRUTURA" in trace and "01 Gol 3x4 m (Q30)" in trace
     assert file_name(ctx) == "Proposta_LM_Ana_Paula_v1.pdf"
 
@@ -151,10 +153,11 @@ def test_each_mode_uses_its_canva_model(mode, model):
     assert all((CANVA / model / f"pagina{n}.jpg").exists() for n in range(1, 6))
     trace = []
     render_pdf(ctx, trace=trace)
-    if model == "estrutura":  # capa do modelo de estrutura não tem nome nem data
-        assert "LEANDRO" not in trace and ctx["cover_date"] is None
+    # Toda capa tem o nome e a data de emissão; a data do evento não vai na capa
+    assert "LEANDRO" in trace and "23 DE JULHO" not in trace and "23/JULHO/2026" not in trace
+    assert ("22/OUTUBRO/2026" if model == "casamento" else "22 DE OUTUBRO") in trace
     if model == "corporativo":
-        assert "LEANDRO" in trace and "23 DE JULHO" in trace and "Data: 22/10/2026" in trace
+        assert "Data: 22/10/2026" in trace
     assert any(text.startswith("CUSTO TOTAL" if model != "casamento" else "INVESTIMENTO") for text in trace)
 
 
@@ -297,3 +300,20 @@ def test_pdf_uses_configurable_payment_texts(api_client, lead_with_chat):
     assert ctx["payment"][0] == "Pagamento em duas vezes." and ctx["payment"][1] == "Sinal: a combinar."
     content, name = ProposalService().pdf(str(proposal.id))
     assert content.startswith(b"%PDF") and name.startswith("Proposta_LM_Ana")
+
+
+@pytest.mark.django_db
+def test_pdf_dates_are_brasilia_days(monkeypatch):
+    """O banco guarda UTC: 01/12 às 01h UTC ainda é 30/11 em Brasília (capa, emissão e validade)."""
+    from sales.models import Proposal
+    from sales.services import proposal_service
+    from sales.services.proposal_service import ProposalService
+    customer = Customer(name="Noite", phone="5562900000099").save()
+    proposal = Proposal(customer=customer, mode="corporativo", inputs={"event_date": "2027-01-10"}, total=100,
+                        sent_at=datetime(2026, 12, 1, 1, 0), valid_until=datetime(2026, 12, 6, 1, 0)).save()
+    seen = {}
+    monkeypatch.setattr(proposal_service, "render_pdf", lambda ctx: seen.update(ctx) or b"%PDF")
+    ProposalService().render_pdf(proposal)
+    assert seen["cover_date"] == "30 DE NOVEMBRO" and seen["issued_day"] == "30/11/2026"
+    assert seen["validity"].endswith("até 05/12/2026.")
+    assert seen["header"][0] == "Data do evento: 10/01/2027"

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import api from "@/services/api";
 import type { LeadStage } from "@/constants/mappings";
+import { formatDay } from "@/lib/format";
 
 export interface Attachment {
   url: string;
@@ -19,6 +20,38 @@ export interface CardProposal {
   status_label: string;
   total: number;
   file_name: string;
+  // O que foi preenchido na calculadora (crm pipeline_service._cards -> sales proposal_card)
+  /** Primeiro dia: evento, retirada (porta) ou uso (produto único). */
+  start?: string | null;
+  /** Último dia, só quando passa de um dia: fim do evento ou devolução. */
+  end?: string | null;
+  event_time?: string | null;
+  /** Itens da proposta, prontos para mostrar ("Som até 150 pessoas", "Palco forrado 12 m²"). */
+  items?: string[];
+}
+
+const dayMonth = (iso: string) => formatDay(iso).slice(0, 5);
+
+/** Período "20/03 a 22/03/2027" (ano só no fim quando é o mesmo). */
+function dayRange(start: string, end?: string | null): string {
+  if (!end) return formatDay(start);
+  return start.slice(0, 4) === end.slice(0, 4) ? `${dayMonth(start)} a ${formatDay(end)}` : `${formatDay(start)} a ${formatDay(end)}`;
+}
+
+/** Quando é o evento, para o card e a lista do funil: datas e horário da proposta atual (calculadora);
+ * sem proposta, a data do evento do lead. */
+export function leadWhen(lead: FunnelLead): string | null {
+  const p = lead.current_proposal;
+  if (p?.start) {
+    if (p.mode === "porta") {
+      return p.end ? `Retirada ${dayMonth(p.start)} · Devolução ${formatDay(p.end)}` : `Retirada e devolução ${formatDay(p.start)}`;
+    }
+    if (p.mode === "produto_unico") {
+      return p.end ? `Uso ${dayMonth(p.start)} · Devolução ${formatDay(p.end)}` : `Uso ${formatDay(p.start)}`;
+    }
+    return [dayRange(p.start, p.end), p.event_time].filter(Boolean).join(" · ");
+  }
+  return lead.event_date ? formatDay(lead.event_date) : null;
 }
 
 export interface FunnelLead {

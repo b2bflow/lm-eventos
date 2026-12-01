@@ -167,25 +167,16 @@ def _fmt_period(start, end: date | None) -> str:
     return f"{_fmt_day(start)} a {_fmt_day(end)}" if end else _fmt_day(start)
 
 
-def _cover_day(value, model: str, end: date | None = None) -> str:
-    """Data da capa como no Canva: "23 DE JULHO" (corporativo) ou "15/AGOSTO/2026" (casamento).
-    Evento de mais de um dia: "23 A 25 DE JULHO" / "15 A 17/AGOSTO/2026"."""
+def _cover_day(value, model: str) -> str:
+    """Data da capa (o dia em que a proposta é emitida), no estilo do Canva: "23 DE JULHO" (corporativo e
+    estrutura) ou "15/AGOSTO/2026" (casamento). A data do evento fica na página do orçamento."""
     day = _day(value)
     if not day:
         return ""
     month = MONTHS[day.month - 1].upper()
-    if model == "corporativo":
-        if not end:
-            return f"{day.day:02d} DE {month}"
-        end_month = MONTHS[end.month - 1].upper()
-        start_text = f"{day.day:02d}" if end.month == day.month else f"{day.day:02d} DE {month}"
-        return f"{start_text} A {end.day:02d} DE {end_month}"
-    if not end:
+    if model == "casamento":
         return f"{day.day:02d}/{month}/{day.year}"
-    end_text = f"{end.day:02d}/{MONTHS[end.month - 1].upper()}/{end.year}"
-    if (end.year, end.month) == (day.year, day.month):
-        return f"{day.day:02d} A {end_text}"
-    return f"{day.day:02d}/{month}{'' if end.year == day.year else f'/{day.year}'} A {end_text}"
+    return f"{day.day:02d} DE {month}"
 
 
 def _qty(value, unit: str) -> str:
@@ -363,8 +354,9 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
         "company": customer.get("company") if customer.get("name") else None,
         "issued_at": _long_day(issued_at),
         "model": model,
-        "cover_name": (customer.get("name") or customer.get("company") or "").upper() if model != "estrutura" else None,
-        "cover_date": _cover_day(event_day, model, event_end) if model != "estrutura" else None,
+        # Capa de todos os modelos: nome do cliente e data de emissão; a data do evento vai na página 4
+        "cover_name": (customer.get("name") or customer.get("company") or "").upper(),
+        "cover_date": _cover_day(issued_at, model),
         "issued_day": _fmt_day(issued_at),
         "mission_page": "pagina2.jpg" if mode != "social" or mission_text(mode, customer.get("celebration_type"))
         is MISSION_CASAMENTO else "pagina2_sem_texto.jpg",
@@ -415,7 +407,8 @@ LAYOUTS = {
         "pill": {"box": (138.5, 1209.4, 696.9, 1262.4), "size": 27},
         "total": {"base": 1310.7, "size": 35},
         "terms": {"top": 1334.7, "size": 22, "width": 600},
-        "cover_name": None, "cover_date": None,
+        # A capa de estrutura do Canva não tinha nome nem data: mesmas posições da capa corporativa
+        "cover_name": 123.0, "cover_date": 1350.7,
     },
     "corporativo": {
         "header": {"size": 25, "base": 67.2, "step": 34.5},

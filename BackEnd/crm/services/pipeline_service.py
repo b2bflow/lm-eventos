@@ -335,15 +335,18 @@ class PipelineService:
 
     @staticmethod
     def _cards(customers: list[Customer]) -> list[dict]:
-        """Cards do funil com a proposta atual do lead (última versão), que aparece anexada no card."""
+        """Cards do funil com a proposta atual do lead (última versão), que aparece anexada no card com o que
+        foi preenchido na calculadora (datas, horário e itens)."""
         from sales.models import STATUS_LABELS, Proposal
+        from sales.services.proposal_card import proposal_card_details
         from sales.services.proposal_pdf import file_name
 
         latest = {}
         if customers:
             proposals = (Proposal.objects(customer__in=[c.id for c in customers], opportunity_id=None,
                                           status__ne='substituida')
-                         .no_dereference().only('id', 'customer', 'version', 'mode', 'status', 'total')
+                         .no_dereference().only('id', 'customer', 'version', 'mode', 'status', 'total', 'inputs',
+                                                'lines', 'period_start', 'period_end')
                          .order_by('-version'))
             for p in proposals:
                 latest.setdefault(str(getattr(p.customer, 'id', p.customer)), p)
@@ -356,6 +359,7 @@ class PipelineService:
                 "status_label": STATUS_LABELS.get(p.status, p.status), "total": p.total,
                 "file_name": file_name({"client_name": customer.name or customer.company or "Cliente",
                                         "version": p.version}),
+                **proposal_card_details(p),
             }
             cards.append(card)
         return cards

@@ -1,13 +1,13 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { Archive, ArchiveRestore, BadgeCheck, CalendarDays, Clock, Eye, FileText, Paperclip, Send, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, BadgeCheck, CalendarDays, Clock, Eye, FileText, Package, Paperclip, Send, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FLAG_LABELS, OWNER_LABELS, PRODUCT_LABELS } from "@/constants/mappings";
-import { formatBRL, formatDateTime, formatDay, isOverdue } from "@/lib/format";
+import { formatBRL, formatDateTime, isOverdue } from "@/lib/format";
 import { openProposalPdf } from "@/hooks/useSales";
-import { useLeadActions, type FunnelLead } from "@/hooks/useFunnel";
+import { leadWhen, useLeadActions, type FunnelLead } from "@/hooks/useFunnel";
 
 // Proposta que pode sair para o cliente (enviada também: reenviar gera o PDF de novo com nova validade)
 const SENDABLE = ["rascunho", "aprovada", "enviada"];
@@ -16,12 +16,15 @@ const SENDABLE = ["rascunho", "aprovada", "enviada"];
 const stop = { onPointerDown: (e: PointerEvent) => e.stopPropagation(), onKeyDown: (e: KeyboardEvent) => e.stopPropagation() };
 
 const CARD_CLASSES = "rounded-xl border border-border/60 bg-card p-3 space-y-2";
+/** Itens da proposta que aparecem no card; o resto vira "+N" (todos no balão ao passar o mouse). */
+const MAX_ITEMS = 3;
 
 function ProposalAttachment({ lead }: { lead: FunnelLead }) {
   const proposal = lead.current_proposal!;
   const actions = useLeadActions(lead.id);
   const sendable = SENDABLE.includes(proposal.status);
   const again = proposal.status === "enviada";
+  const items = proposal.items ?? [];
 
   const send = (e: MouseEvent) => {
     e.stopPropagation();
@@ -38,6 +41,17 @@ function ProposalAttachment({ lead }: { lead: FunnelLead }) {
         <span className="min-w-0 truncate text-muted-foreground" title={proposal.status_label}>· {proposal.status_label}</span>
         <span className="ml-auto shrink-0 font-semibold tabular-nums text-foreground">{formatBRL(proposal.total)}</span>
       </div>
+      {items.length > 0 && (
+        // Itens da calculadora: os primeiros na linha, todos no balão
+        <p className="flex items-start gap-1.5 px-0.5 text-[11px] text-muted-foreground" title={items.join("\n")}>
+          <Package className="w-3.5 h-3.5 shrink-0 mt-px" />
+          <span className="min-w-0 line-clamp-2">{items.slice(0, MAX_ITEMS).join(" · ")}</span>
+          {/* Fora do texto cortado em 2 linhas, para o "+N" não sumir */}
+          {items.length > MAX_ITEMS && (
+            <span className="ml-auto shrink-0 font-medium text-foreground">+{items.length - MAX_ITEMS}</span>
+          )}
+        </p>
+      )}
       <div className="flex gap-1.5">
         <button type="button" {...stop}
           onClick={(e) => { e.stopPropagation(); openProposalPdf(proposal.id).catch(() => toast.error("Não foi possível gerar o PDF.")); }}
@@ -67,6 +81,7 @@ interface LeadCardContentProps {
 /** Conteúdo do card, usado no quadro e na cópia que acompanha o mouse ao arrastar. */
 export function LeadCardContent({ lead, onArchive, onUnarchive }: LeadCardContentProps) {
   const value = lead.contract_value || lead.quoted_amount;
+  const when = leadWhen(lead);
   return (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -80,9 +95,10 @@ export function LeadCardContent({ lead, onArchive, onUnarchive }: LeadCardConten
             {PRODUCT_LABELS[lead.product] || lead.product}
           </span>
         )}
-        {lead.event_date && (
+        {when && (
+          // Datas e horário da calculadora (proposta atual); sem proposta, a data do lead
           <span className="flex items-center gap-1">
-            <CalendarDays className="w-3 h-3" /> {formatDay(lead.event_date)}
+            <CalendarDays className="w-3 h-3 shrink-0" /> {when}
           </span>
         )}
         {lead.ai_qualified_at && (
