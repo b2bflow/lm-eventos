@@ -347,7 +347,8 @@ def apply_final_total(result: QuoteResult, final_total, config: CalcConfig) -> Q
 
 @dataclass
 class CorporateInput:
-    guests: int
+    guests: int = 0  # opcional: sem público, o sistema de som é o escolhido em `sound_system`
+    sound_system: str = ""  # faixa de som escolhida na calculadora quando não há número de pessoas
     style: str = ""
     band: str = "nenhuma"  # nenhuma | voz_violao | completa
     dance_floor: bool = False
@@ -384,6 +385,50 @@ def sound_system_for(guests: int, table: dict) -> str:
     return table["sound_tiers"][-1][1]
 
 
+NO_SOUND_SYSTEM = "nenhum"  # a pessoa escolheu não ter sistema de som (só microfones, mesa...)
+NO_SOUND_WARNING = "Escolha o sistema de som na seção Som."
+
+
+def event_guests(value) -> int:
+    """Número de pessoas do corporativo/social: opcional (vazio = 0), inteiro e não negativo."""
+    number = non_negative(value, "Número de pessoas")
+    if number != number.to_integral_value():
+        raise ValueError("O número de pessoas precisa ser inteiro.")
+    return int(number)
+
+
+def event_sound_system(guests: int, chosen: str, table: dict) -> str | None:
+    """Sistema de som do evento. A calculadora não pede mais o número de pessoas: a faixa é escolhida na
+    seção Som (`sound_system`). Com número de pessoas (API, propostas antigas), vale a faixa de público."""
+    if guests > 0:
+        return sound_system_for(guests, table)
+    if not chosen or chosen == NO_SOUND_SYSTEM:
+        return None
+    if chosen not in {code for _, code in table["sound_tiers"]}:
+        raise ValueError(f"Sistema de som inválido: {chosen}")
+    return chosen
+
+
+def _tier_range(sound: str, table: dict) -> tuple[int, int | None]:
+    """Público da faixa de som: (mínimo, máximo; None = sem limite)."""
+    previous = 0
+    for limit, code in table["sound_tiers"]:
+        if code == sound:
+            return previous + 1, limit
+        previous = limit if limit is not None else previous
+    return 0, None
+
+
+def _audience(guests: int, sound: str | None, table: dict) -> tuple[int, str]:
+    """Público para as travas (visita técnica, reunião com a Erica): o número de pessoas ou, sem ele, o
+    mínimo da faixa de som escolhida ("Som acima de 1.500 pessoas" = mais de 1.500 pessoas)."""
+    if guests:
+        return guests, f"{guests} pessoas"
+    if sound:
+        return _tier_range(sound, table)[0], catalog_item(sound, table)["name"]
+    return 0, ""
+
+
 def _check_margin(margin, config: CalcConfig) -> Decimal:
     """Sem margem é o padrão: os preços da tabela já têm a margem da Erica. Os níveis antigos
     continuam aceitos para recalcular propostas salvas com margem."""
@@ -393,13 +438,18 @@ def _check_margin(margin, config: CalcConfig) -> Decimal:
     return margin
 
 
-def _add_sound(result: QuoteResult, guests: int, band: str, dance_floor: bool, table: dict, config: CalcConfig,
-               availability: dict | None):
-    """Som pela faixa de público; sub duplo até 200 com banda ou pista; backline ou microfone pela banda."""
-    sound = sound_system_for(guests, table)
-    _add_set(result, sound, table, availability, note=f"{guests} pessoas")
-    if guests <= 200 and (band != "nenhuma" or dance_floor):
-        _add_line(result, "som_sub_duplo", 1, table, availability, note="Banda ou pista até 200 pessoas")
+def _add_sound(result: QuoteResult, sound: str | None, guests: int, band: str, dance_floor: bool, table: dict,
+               availability: dict | None, chosen: str = ""):
+    """Sistema de som (faixa escolhida ou de público); sub duplo até 200 pessoas com banda ou pista;
+    backline ou microfone pela banda."""
+    if sound:
+        _add_set(result, sound, table, availability, note=f"{guests} pessoas" if guests else None)
+        # Sem número de pessoas, vale o máximo da faixa escolhida (a última não tem limite)
+        top = guests or _tier_range(sound, table)[1]
+        if top is not None and top <= 200 and (band != "nenhuma" or dance_floor):
+            _add_line(result, "som_sub_duplo", 1, table, availability, note="Banda ou pista até 200 pessoas")
+    elif chosen != NO_SOUND_SYSTEM:
+        result.warnings.append(NO_SOUND_WARNING)
     if band == "completa":
         _add_line(result, "som_backline", 1, table, availability)
         result.warnings.append("Banda completa: a Erica revisa o rider.")
@@ -408,11 +458,11 @@ def _add_sound(result: QuoteResult, guests: int, band: str, dance_floor: bool, t
                   name="Microfone sem fio (voz e violão)")
 
 
-def _check_guests(result: QuoteResult, guests: int, config: CalcConfig):
+def _check_guests(result: QuoteResult, audience: int, detail: str, config: CalcConfig):
     """Público acima do limite exige visita técnica, com ou sem som."""
-    if guests > config.max_guests_without_visit:
+    if audience > config.max_guests_without_visit:
         result.requires_technical_visit = True
-        result.lock("publico_acima_limite", f"{guests} pessoas")
+        result.lock("publico_acima_limite", detail)
 
 
 def _add_lights(result: QuoteResult, lights: dict, table: dict, availability: dict | None):
@@ -465,13 +515,14 @@ def calculate_corporativo(data: CorporateInput, table: dict, config: CalcConfig 
                           availability: dict | None = None) -> QuoteResult:
     config = config or CalcConfig()
     result = QuoteResult(mode="corporativo")
-    if data.guests <= 0:
-        raise ValueError("Informe o número de pessoas.")
+    guests = event_guests(data.guests)
+    sound = event_sound_system(guests, data.sound_system, table) if data.sound_enabled else None
+    audience, audience_detail = _audience(guests, sound, table)
     margin = _check_margin(data.margin, config)
-    _check_guests(result, data.guests, config)
+    _check_guests(result, audience, audience_detail, config)
 
     if data.sound_enabled:
-        _add_sound(result, data.guests, data.band, data.dance_floor, table, config, availability)
+        _add_sound(result, sound, guests, data.band, data.dance_floor, table, availability, data.sound_system)
         if data.extra_mics:
             _add_line(result, "som_mic_sem_fio", data.extra_mics, table, availability, note="Adicionais")
         if data.digital_mixer:
@@ -510,7 +561,8 @@ def calculate_corporativo(data: CorporateInput, table: dict, config: CalcConfig 
 
 @dataclass
 class SocialInput:
-    guests: int
+    guests: int = 0  # opcional, como no corporativo
+    sound_system: str = ""
     style: str = ""
     band: str = "nenhuma"  # nenhuma | voz_violao | completa
     dance_floor: bool = True
@@ -556,15 +608,16 @@ def calculate_social(data: SocialInput, table: dict, config: CalcConfig | None =
     orçamento concorrente, a proposta trava e vira reunião com a Erica."""
     config = config or CalcConfig()
     result = QuoteResult(mode="social")
-    if data.guests <= 0:
-        raise ValueError("Informe o número de convidados.")
+    guests = event_guests(data.guests)
+    sound = event_sound_system(guests, data.sound_system, table) if data.sound_enabled else None
+    audience, audience_detail = _audience(guests, sound, table)
     margin = _check_margin(data.margin, config)
-    _check_guests(result, data.guests, config)
+    _check_guests(result, audience, audience_detail, config)
 
     if data.structure and data.structure != "nenhuma":
         _add_kit(result, data.structure, table, availability)
     if data.sound_enabled:
-        _add_sound(result, data.guests, data.band, data.dance_floor, table, config, availability)
+        _add_sound(result, sound, guests, data.band, data.dance_floor, table, availability, data.sound_system)
         if data.ceremony_sound:
             _add_set(result, "som_cerimonia", table, availability, custom=data.ceremony_items)
         if data.extra_mics:
@@ -591,7 +644,7 @@ def calculate_social(data: SocialInput, table: dict, config: CalcConfig | None =
     _add_operational(result, operational, table, data.manual_freight, data.project_cost)
     _finalize(result, config, margin, data.with_invoice, data.discount, data.manual_adjustment)
 
-    if data.guests > config.social_max_guests:
+    if audience > config.social_max_guests:
         result.lock("reuniao_erica", f"Acima de {config.social_max_guests} convidados")
     if result.total > config.social_max_total:
         result.lock("reuniao_erica", f"Acima de {format_brl(config.social_max_total)}")

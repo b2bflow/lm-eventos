@@ -157,6 +157,12 @@ def _event_end(inputs: dict, start) -> date | None:
     return last if first and last and last > first else None
 
 
+def _event_time(inputs: dict, qualification: dict) -> str:
+    """Horário do evento: o da calculadora (opcional) ou o que a IA coletou na qualificação."""
+    value = inputs.get("event_time") or qualification.get("horario") or qualification.get("horario_evento")
+    return str(value).strip()[:40] if value and str(value).strip() else "a definir"
+
+
 def _fmt_period(start, end: date | None) -> str:
     return f"{_fmt_day(start)} a {_fmt_day(end)}" if end else _fmt_day(start)
 
@@ -330,7 +336,7 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
     else:
         header = [f"Data do evento: {_fmt_period(event_day, event_end)}",
                   f"Local: {customer.get('venue') or qualification.get('local') or 'a definir'}",
-                  f"Horário: {qualification.get('horario') or qualification.get('horario_evento') or 'a definir'}"]
+                  f"Horário: {_event_time(inputs, qualification)}"]
 
     price_summary = []
     if show_prices:

@@ -5,7 +5,13 @@ export type Band = "nenhuma" | "voz_violao" | "completa";
 export type EventVariant = "corporativo" | "social";
 
 export interface EventForm {
+  /** Público vindo do lead ou de proposta antiga. Não aparece na tela nem vai ao backend: a Calculadora
+   * converte na faixa de som (`sound_system`) assim que o catálogo chega. */
   guests: number;
+  /** Faixa de som escolhida na seção Som ("" = não escolhida, "nenhum" = sem sistema de som). */
+  sound_system: string;
+  /** Horário do evento, texto livre e opcional ("19h às 23h"); vai para o PDF. */
+  event_time: string;
   /** Data do evento; com `multi_day`, é o primeiro dia. */
   event_date: string;
   /** Evento de mais de um dia: liga a data de fim (`end_date`), que vai para o período da reserva. */
@@ -69,7 +75,7 @@ export const SOCIAL_LIGHTS = [
 ];
 
 export const emptyEvent = (variant: EventVariant): EventForm => ({
-  guests: 0, event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
+  guests: 0, sound_system: "", event_time: "", event_date: "", multi_day: false, end_date: "", band: "nenhuma", dance_floor: variant === "social", stage_m2: 0, stage_covered: true,
   led_m2: 0, led_technician: false, led_structure: 0, backdrop: 0, lights: {}, extra_mics: 0, tp: 0, praticaveis: 0,
   slide_passer: 0, digital_mixer: 0, pass_cable_m: 0,
   sound_enabled: false, stage_video_enabled: false, lighting_enabled: false, operational: ["carga", "descarga", "frete", "alimentacao"],
@@ -84,7 +90,7 @@ export const emptySingleProduct = (): SingleProductForm => ({
 });
 
 const COMMON_EVENT_KEYS: (keyof EventForm)[] = [
-  "guests", "event_date", "band", "dance_floor", "stage_m2", "stage_covered", "led_m2", "led_structure", "backdrop",
+  "event_date", "band", "dance_floor", "stage_m2", "stage_covered", "led_m2", "led_structure", "backdrop",
   "lights", "extra_mics", "praticaveis", "operational", "manual_freight", "project_cost", "margin", "with_invoice",
   "discount", "manual_adjustment", "sound_enabled", "stage_video_enabled", "lighting_enabled",
 ];
@@ -100,6 +106,8 @@ export function eventInputs(variant: EventVariant, form: EventForm, isAdmin: boo
   const keys = [...COMMON_EVENT_KEYS, ...VARIANT_KEYS[variant]];
   const inputs: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, form[k]]));
   inputs.lights = positive(form.lights);
+  if (form.sound_system) inputs.sound_system = form.sound_system;
+  if (form.event_time.trim()) inputs.event_time = form.event_time.trim();
   // Data de fim só com a chave ligada e depois do início; sem ela, o evento é de um dia
   inputs.multi_day = form.multi_day;
   if (form.multi_day && form.end_date && form.end_date !== form.event_date) inputs.end_date = form.end_date;
@@ -120,10 +128,18 @@ export function withServiceDefaults(
     extras: Object.fromEntries((extra_items || []).map((e) => [e.code, e.qty])),
     multi_day: inputs.multi_day ?? !!inputs.end_date,
     end_date: inputs.end_date || "",
+    guests: inputs.guests || 0,
+    sound_system: inputs.sound_system || "",
+    event_time: inputs.event_time || "",
     sound_enabled: inputs.sound_enabled ?? true,
     stage_video_enabled: inputs.stage_video_enabled ?? true,
     lighting_enabled: inputs.lighting_enabled ?? true,
   };
+}
+
+/** Faixa de som para um público (mesma regra de sales.services.quote_calculator.sound_system_for). */
+export function soundTierFor(guests: number, tiers: [number | null, string][]): string {
+  return tiers.find(([limit]) => limit === null || guests <= limit)?.[1] ?? "";
 }
 
 export function singleProductInputs(form: SingleProductForm, isAdmin: boolean) {

@@ -37,6 +37,8 @@ export interface Catalog {
     lights: Record<string, number>;
     dj: boolean;
     sound_enabled: boolean;
+    /** Faixa de som do pacote quando não há número de convidados. */
+    sound_system?: string;
     stage_video_enabled: boolean;
     lighting_enabled: boolean;
     operational: string[];

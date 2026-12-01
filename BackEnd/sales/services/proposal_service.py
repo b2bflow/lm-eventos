@@ -23,7 +23,7 @@ from sales.services.pricing_service import calc_config, effective_price_table
 from sales.services.proposal_pdf import build_pdf_context, file_name as pdf_file_name, render_pdf
 from sales.services.quote_calculator import (
     CorporateInput, QuoteResult, SingleProductInput, SocialInput, apply_final_total, calculate_corporativo,
-    calculate_porta, calculate_produto_unico, calculate_social, rental_periods, sound_system_for,
+    calculate_porta, calculate_produto_unico, calculate_social, event_guests, rental_periods, sound_system_for,
 )
 from users.permissions import has_role
 from utils.logger import logger
@@ -139,7 +139,13 @@ class ProposalService:
         if mode in ("porta", "produto_unico"):
             codes = {i["code"] for i in inputs.get("items") or []}
             return codes | {p["code"] for code in codes for p in (table.get("sound_sets") or {}).get(code, [])}
-        codes = {sound_system_for(int(inputs.get("guests") or 0) or 1, table), "som_sub_duplo", "som_backline",
+        # Sistema de som pela faixa de público; sem público (opcional), qualquer faixa pode ser a escolhida
+        try:
+            guests = event_guests(inputs.get("guests"))
+        except ValueError:
+            guests = 0  # o cálculo acusa o valor inválido
+        tiers = [sound_system_for(guests, table)] if guests else [code for _, code in table["sound_tiers"]]
+        codes = {*tiers, "som_sub_duplo", "som_backline",
                  "som_mic_sem_fio", "som_mesa_digital", "som_cerimonia", "palco_forrado", "palco_sem_forracao",
                  "palco_praticavel_2x1", "palco_backdrop", "palco_passa_cabo", "video_led_corporativo",
                  "video_led_social", "video_tecnico_led", "video_estrutura_led", "video_tp", "video_passador_slides"}
@@ -159,6 +165,9 @@ class ProposalService:
         desconto, exceto para a Erica (admin), que pode dar desconto sem pedir aprovação."""
         if mode not in AVAILABLE_MODES:
             raise ValueError("Modo de proposta inválido.")
+        event_time = inputs.get("event_time")  # horário do evento: texto livre e opcional ("19h às 23h")
+        if event_time not in (None, "") and (not isinstance(event_time, str) or len(event_time.strip()) > 40):
+            raise ValueError("Horário do evento inválido (até 40 caracteres).")
         table = effective_price_table()
         overrides = inputs.get("price_overrides") or {}
         if not isinstance(overrides, dict):

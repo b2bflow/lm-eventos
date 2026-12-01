@@ -222,6 +222,7 @@ SOCIAL_BASIC_PACKAGE = {
     "lights": {"luz_par_led": 8, "luz_moving_beam": 2, "luz_fumaca": 1},
     "dj": True,
     "sound_enabled": True,
+    "sound_system": "som_ate_150",  # faixa de som escolhida (com número de pessoas pela API, vale a faixa de público)
     "stage_video_enabled": True,
     "lighting_enabled": True,
     "operational": ["carga", "montagem", "desmontagem", "descarga", "frete", "alimentacao"],

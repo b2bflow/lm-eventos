@@ -23,7 +23,7 @@ import { SingleProductFields } from "@/components/domain/sales/SingleProductFiel
 import { ContactPicker } from "@/components/domain/contacts/ContactPicker";
 import { InventoryItemDialog } from "@/components/domain/inventory/InventoryItemDialog";
 import {
-  answeredYes, emptyEvent, emptySingleProduct, eventInputs, singleProductInputs, toIsoDay, withServiceDefaults,
+  answeredYes, emptyEvent, emptySingleProduct, eventInputs, singleProductInputs, soundTierFor, toIsoDay, withServiceDefaults,
   type EventForm, type SingleProductForm,
 } from "@/lib/quoteForms";
 
@@ -121,13 +121,14 @@ export default function Calculadora() {
     setEvents((e) => ({ ...e, [variant]: { ...e[variant], ...patch } }));
 
   // Pré-preenche com a qualificação do lead só o que ainda está vazio: escolher o cliente depois de
-  // digitar datas, quantidades ou o público não pode apagar nada.
+  // digitar datas, quantidades, horário ou som não pode apagar nada.
   useEffect(() => {
     if (!lead || proposalId) return;
     const q = lead.qualification || {};
     const attachmentKinds = new Set((lead.attachments || []).map((a) => a.kind));
+    const touched = (form: EventForm) => !!form.sound_system || !!form.event_time || form.guests > 0;
     const pristine = !pickup && !returnDate && !Object.values(items).some((v) => v > 0)
-      && !events.corporativo.guests && !events.social.guests && !Object.values(single.items).some((v) => v > 0);
+      && !touched(events.corporativo) && !touched(events.social) && !Object.values(single.items).some((v) => v > 0);
     if (pristine) {
       if (lead.product === "corporativo") setMode("corporativo");
       if (lead.product === "social") setMode("social");
@@ -137,10 +138,17 @@ export default function Calculadora() {
     setPickup((v) => v || toIsoDay(q.data_retirada) || "");
     setReturnDate((v) => v || toIsoDay(q.data_devolucao) || "");
     const eventDay = toIsoDay(lead.event_date);
+    // Horário coletado pela IA; o público do lead vira a faixa de som (efeito abaixo)
+    const eventTime = [q.horario_evento, q.horario].find((v): v is string => typeof v === "string" && !!v.trim())
+      ?.trim().slice(0, 40) || "";
+    const fromLead = (form: EventForm): EventForm => ({
+      ...form, event_date: form.event_date || eventDay, event_time: form.event_time || eventTime,
+      guests: form.sound_system ? 0 : form.guests || lead.guest_count || 0,
+    });
     setEvents((e) => ({
-      corporativo: { ...e.corporativo, guests: e.corporativo.guests || lead.guest_count || 0, event_date: e.corporativo.event_date || eventDay },
-      social: e.social.guests ? { ...e.social, event_date: e.social.event_date || eventDay } : {
-        ...e.social, guests: lead.guest_count || 0, event_date: e.social.event_date || eventDay,
+      corporativo: fromLead(e.corporativo),
+      social: touched(e.social) ? fromLead(e.social) : {
+        ...fromLead(e.social),
         dj: q.dj === undefined ? e.social.dj : answeredYes(q.dj),
         ceremony_sound: answeredYes(q.cerimonia) || e.social.ceremony_sound,
         has_project: answeredYes(q.projeto) || attachmentKinds.has("projeto"),
@@ -156,6 +164,17 @@ export default function Calculadora() {
     // Só ao trocar de lead; o estado atual é lido para não sobrescrever o que já foi digitado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead, proposalId]);
+
+  // O campo de pessoas saiu da calculadora: o público do lead ou de proposta antiga vira a faixa de som
+  // (a mesma que o backend usaria), sem sobrescrever uma faixa já escolhida.
+  useEffect(() => {
+    const tiers = catalog?.sound_tiers;
+    if (!tiers || !(events.corporativo.guests > 0 || events.social.guests > 0)) return;
+    const resolve = (form: EventForm): EventForm => form.guests > 0
+      ? { ...form, guests: 0, sound_system: form.sound_system || soundTierFor(form.guests, tiers) }
+      : form;
+    setEvents((e) => ({ corporativo: resolve(e.corporativo), social: resolve(e.social) }));
+  }, [catalog, events.corporativo.guests, events.social.guests]);
 
   // Abrindo uma proposta existente: carrega as entradas (salvar gera nova versão)
   useEffect(() => {
@@ -213,7 +232,7 @@ export default function Calculadora() {
     ? !!pickup && !!returnDate && (inputs as { items: unknown[] }).items.length > 0
     : mode === "produto_unico"
       ? !!single.event_date && (inputs as { items: unknown[] }).items.length > 0
-      : events[mode].guests > 0 && (!!events[mode].event_date || !!lead?.event_date);
+      : !!events[mode].event_date || !!lead?.event_date;
 
   const preview = useQuery({
     queryKey: ["quote-preview", debounced.mode, debounced.inputs, leadId, proposalId],

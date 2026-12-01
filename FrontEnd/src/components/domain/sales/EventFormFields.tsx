@@ -31,9 +31,8 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
   const itemName = (code: string) => catalog?.items.find((i) => i.code === code)?.name || code;
   const lights = social ? SOCIAL_LIGHTS : CORPORATE_LIGHTS;
   const id = (name: string) => `${variant}-${name}`;
-  const soundSystem = form.guests > 0 && catalog?.sound_tiers
-    ? catalog.sound_tiers.find(([limit]) => limit === null || form.guests <= limit)?.[1]
-    : undefined;
+  // Sistema de som escolhido na seção Som (o número de pessoas saiu da calculadora)
+  const soundSystem = form.sound_system && form.sound_system !== "nenhum" ? form.sound_system : undefined;
   // Conjuntos de som: o PDF mostra as peças, não o nome do conjunto
   const pieceName = (code: string) => (code === "som_mic_sem_fio" ? "Microfone sem fio" : itemName(code));
   const pieces = (code?: string) =>
@@ -73,10 +72,9 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <NumberField label={social ? "Convidados" : "Pessoas"} value={form.guests} onChange={(v) => set("guests", v)} />
-        {/* Início e fim lado a lado quando cabem; na coluna estreita (notebook com o resumo ao lado, celular),
-            um embaixo do outro para a data não ficar cortada */}
-        <div className="col-span-1 sm:col-span-2 flex flex-wrap gap-3">
+        {/* Datas e horário lado a lado quando cabem; na coluna estreita (notebook com o resumo ao lado, celular),
+            um embaixo do outro para nada ficar cortado */}
+        <div className="col-span-2 sm:col-span-3 flex flex-wrap gap-3">
           <div className="space-y-1 flex-1 min-w-[8.5rem]">
             <Label htmlFor={id("inicio")} className="text-xs whitespace-nowrap">
               {form.multi_day ? "Início do evento" : "Data do evento"}
@@ -92,6 +90,11 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
                 onChange={(e) => set("end_date", e.target.value)} />
             </div>
           )}
+          <div className="space-y-1 flex-1 min-w-[8.5rem]">
+            <Label htmlFor={id("horario")} className="text-xs whitespace-nowrap">Horário (opcional)</Label>
+            <Input id={id("horario")} value={form.event_time} maxLength={40} placeholder="Ex.: 19h às 23h"
+              onChange={(e) => set("event_time", e.target.value)} />
+          </div>
         </div>
         <div className="col-span-2 sm:col-span-3">
           <SwitchField id={id("multidia")} label="Evento de mais de um dia?" checked={form.multi_day}
@@ -121,13 +124,23 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
         </Section>
       )}
 
-      <ToggleSection id={id("som")} title="Som" hint="Sistema pela faixa de público, com caixas e 1 microfone sem fio"
+      <ToggleSection id={id("som")} title="Som" hint="Escolha o sistema pelo tamanho do público"
         enabled={form.sound_enabled} onToggle={(v) => set("sound_enabled", v)}>
-        <label className="flex items-center gap-2 text-sm mb-3">
-          <Checkbox checked disabled />
-          {soundSystem ? itemName(soundSystem) : "Sistema de som"}{" "}
-          <span className="text-muted-foreground">({pieces(soundSystem) || "1 microfone sem fio incluso"})</span>
-        </label>
+        <div className="space-y-1 mb-3">
+          <Label className="text-xs">Sistema de som</Label>
+          <Select value={form.sound_system} onValueChange={(v) => set("sound_system", v)}>
+            <SelectTrigger className="h-9" aria-label="Sistema de som"><SelectValue placeholder="Escolha o sistema" /></SelectTrigger>
+            <SelectContent>
+              {(catalog?.sound_tiers || []).map(([, code]) => (
+                <SelectItem key={code} value={code}>{itemName(code)}</SelectItem>
+              ))}
+              <SelectItem value="nenhum">Sem sistema de som</SelectItem>
+            </SelectContent>
+          </Select>
+          {soundSystem && (
+            <p className="text-xs text-muted-foreground">{pieces(soundSystem) || "1 microfone sem fio incluso"}</p>
+          )}
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="space-y-1">
             <Label className="text-xs">Banda</Label>
