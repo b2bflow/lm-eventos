@@ -106,22 +106,44 @@ def _mirror_value_to_quote(customer: Customer, total: float, sent_at: datetime |
         logger.error(f"[Proposal] Falha ao levar o valor da proposta para a cotação: {e}")
 
 
-def _fill_lead_venue(customer: Customer, venue) -> None:
-    """Local digitado na calculadora vira o local do lead (e da cotação ativa, que o perfil do WhatsApp lê)
-    só quando ele ainda não tem um: o que a IA coletou ou alguém digitou no lead não é trocado."""
-    venue = str(venue or "").strip()
-    if not venue or (customer.venue or "").strip():
+# Produto do lead (crm.domain.PRODUCTS) pelo modo da calculadora
+MODE_PRODUCTS = {"porta": "estrutura_porta", "corporativo": "corporativo", "social": "social",
+                 "produto_unico": "produto_unico"}
+# Modos em que o primeiro dia do período é a data do evento (porta é retirada; produto único, uso)
+EVENT_DATE_MODES = ("corporativo", "social")
+
+
+def _fill_lead_from_proposal(customer: Customer, mode: str, inputs: dict, start: datetime) -> None:
+    """O que foi preenchido na calculadora vai para o lead (e para a cotação ativa, que o perfil do WhatsApp
+    lê): produto (pelo modo), data do evento e local. Só preenche o que o lead ainda não tem: o que a IA
+    coletou ou alguém digitou no lead não é trocado."""
+    lead, quote_fields = {}, {}
+    product = MODE_PRODUCTS.get(mode)
+    if product and not customer.product:
+        lead["product"] = product
+    if mode in EVENT_DATE_MODES and start and not customer.event_date:
+        lead["event_date"] = quote_fields["event_date"] = start
+    venue = str(inputs.get("venue") or "").strip()
+    if venue and not (customer.venue or "").strip():
+        lead["venue"] = quote_fields["venue"] = venue
+    if not lead:
         return
     now = datetime.utcnow()
-    Customer.objects(id=customer.id).update_one(set__venue=venue, set__updated_at=now)
-    customer.venue = venue
+    Customer.objects(id=customer.id).update_one(**{f"set__{k}": v for k, v in lead.items()}, set__updated_at=now)
+    for key, value in lead.items():
+        setattr(customer, key, value)
+    if not quote_fields:
+        return
     try:
         from crm.repositories.quote_repository import QuoteRepository
         quote = QuoteRepository().get_active_by_customer(customer)
-        if quote and not (quote.venue or "").strip():
-            type(quote).objects(id=quote.id).update_one(set__venue=venue, set__updated_at=now)
-    except Exception as e:  # o local no lead já está certo; a cotação é só espelho
-        logger.error(f"[Proposal] Falha ao levar o local da proposta para a cotação: {e}")
+        empty = {k: v for k, v in quote_fields.items()
+                 if quote and not (str(getattr(quote, k, None) or "").strip())}
+        if empty:
+            type(quote).objects(id=quote.id).update_one(**{f"set__{k}": v for k, v in empty.items()},
+                                                        set__updated_at=now)
+    except Exception as e:  # o lead já está certo; a cotação é só espelho
+        logger.error(f"[Proposal] Falha ao levar os dados da proposta para a cotação: {e}")
 
 
 def _proposal(proposal_id: str) -> Proposal:
@@ -261,7 +283,7 @@ class ProposalService:
         # a primeira coluna do quadro)
         from crm.services.funnel_entry import enter_funnel
         enter_funnel(customer)
-        _fill_lead_venue(customer, inputs.get("venue"))
+        _fill_lead_from_proposal(customer, mode, inputs, start)
         if customer.stage == domain.NEW_LEAD:
             CrmContainer.get_pipeline_service().change_stage(str(customer.id), domain.QUALIFIED, user=user, system=True,
                                                              note="Proposta salva na calculadora.")

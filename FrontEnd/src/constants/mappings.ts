@@ -115,6 +115,14 @@ export const PROPOSAL_MODE_LABELS: Record<string, string> = {
   produto_unico: "Produto único",
 };
 
+/** Produto do lead pelo modo da proposta (backend: sales proposal_service.MODE_PRODUCTS). */
+export const PROPOSAL_MODE_PRODUCTS: Record<string, string> = {
+  porta: "estrutura_porta",
+  corporativo: "corporativo",
+  social: "social",
+  produto_unico: "produto_unico",
+};
+
 export const OWNER_LABELS: Record<string, string> = {
   sdr: "SDR",
   erica: "Erica",

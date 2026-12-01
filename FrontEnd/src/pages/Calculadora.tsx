@@ -256,6 +256,7 @@ export default function Calculadora() {
   const afterSave = () => {
     queryClient.invalidateQueries({ queryKey: ["proposals", leadId] });
     queryClient.invalidateQueries({ queryKey: ["funnel"] });
+    queryClient.invalidateQueries({ queryKey: ["lead", leadId] });  // popup: produto, data e local vindos da proposta
     navigate(`/funil?lead=${leadId}`);
   };
   const createProposal = async () =>

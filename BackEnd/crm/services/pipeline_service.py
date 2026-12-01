@@ -334,35 +334,45 @@ class PipelineService:
         return base.filter(customer_state_now__in=sources)
 
     @staticmethod
-    def _cards(customers: list[Customer]) -> list[dict]:
-        """Cards do funil com a proposta atual do lead (última versão), que aparece anexada no card com o que
-        foi preenchido na calculadora (datas, horário e itens)."""
+    def current_proposals(customers: list) -> dict:
+        """Proposta atual de cada lead (última versão não substituída do lead atual), resumida com o que foi
+        preenchido na calculadora (datas, horário, local e itens): {customer_id: dict | None}. Usada no card
+        do funil e no popup do lead. Aceita o documento Customer ou o dict do repositório (`to_dict`)."""
         from sales.models import STATUS_LABELS, Proposal
         from sales.services.proposal_card import proposal_card_details
         from sales.services.proposal_pdf import file_name
 
+        def field(customer, key):
+            return customer.get(key) if isinstance(customer, dict) else getattr(customer, key, None)
+
+        ids = [str(field(c, "id")) for c in customers]
         latest = {}
-        if customers:
-            proposals = (Proposal.objects(customer__in=[c.id for c in customers], opportunity_id=None,
+        if ids:
+            proposals = (Proposal.objects(customer__in=[ObjectId(i) for i in ids], opportunity_id=None,
                                           status__ne='substituida')
                          .no_dereference().only('id', 'customer', 'version', 'mode', 'status', 'total', 'inputs',
                                                 'lines', 'period_start', 'period_end')
                          .order_by('-version'))
             for p in proposals:
                 latest.setdefault(str(getattr(p.customer, 'id', p.customer)), p)
-        cards = []
-        for customer in customers:
-            card = customer.to_dict()
-            p = latest.get(str(customer.id))
-            card["current_proposal"] = p and {
+        result = {}
+        for customer_id, customer in zip(ids, customers):
+            p = latest.get(customer_id)
+            client_name = field(customer, "name") or field(customer, "company") or "Cliente"
+            result[customer_id] = p and {
                 "id": str(p.id), "version": p.version, "mode": p.mode, "status": p.status,
                 "status_label": STATUS_LABELS.get(p.status, p.status), "total": p.total,
-                "file_name": file_name({"client_name": customer.name or customer.company or "Cliente",
-                                        "version": p.version}),
+                "file_name": file_name({"client_name": client_name, "version": p.version}),
                 **proposal_card_details(p),
             }
-            cards.append(card)
-        return cards
+        return result
+
+    @classmethod
+    def _cards(cls, customers: list[Customer]) -> list[dict]:
+        """Cards do funil com a proposta atual do lead (última versão), que aparece anexada no card com o que
+        foi preenchido na calculadora (datas, horário e itens)."""
+        proposals = cls.current_proposals(customers)
+        return [{**customer.to_dict(), "current_proposal": proposals.get(str(customer.id))} for customer in customers]
 
     def lead_list(self, offset: int = 0, limit: int = 50, stage: str | None = None, **filters) -> dict:
         """Funil em lista: os mesmos leads e filtros do quadro, numa lista só, paginada no banco."""

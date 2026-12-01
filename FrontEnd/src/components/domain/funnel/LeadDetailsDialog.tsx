@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import api from "@/services/api";
 import {
   FLAG_LABELS, FUNNEL_MOVE_STAGES, FUNNEL_STAGE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_STYLES, LOST_REASON_LABELS, ORIGIN_LABELS,
-  OWNER_LABELS, PRODUCT_LABELS, PROPOSAL_MODE_LABELS, type LeadStage,
+  OWNER_LABELS, PRODUCT_LABELS, PROPOSAL_MODE_LABELS, PROPOSAL_MODE_PRODUCTS, type LeadStage,
 } from "@/constants/mappings";
 import { openProposalPdf } from "@/hooks/useSales";
 import { useContact } from "@/hooks/useContacts";
@@ -29,8 +29,8 @@ import { useMessages } from "@/hooks/useConversations";
 import { formatBRL, formatDateTime, formatDay, isOverdue, phoneDisplay, utcIso } from "@/lib/format";
 import { toIsoDay } from "@/lib/quoteForms";
 import {
-  ACTIVITY_TYPES, isAdminUser, useCurrentUser, useLead, useLeadActions, useLeadTasks, useProposals, useTimeline,
-  type FunnelLead, type Proposal,
+  ACTIVITY_TYPES, isAdminUser, leadWhen, leadWhere, useCurrentUser, useLead, useLeadActions, useLeadTasks, useProposals,
+  useTimeline, type FunnelLead, type Proposal,
 } from "@/hooks/useFunnel";
 import { AttachmentView } from "@/components/domain/funnel/AttachmentView";
 import {
@@ -588,12 +588,14 @@ function LeadDetails({ id, onClose }: { id: string; onClose: () => void }) {
             <Card title="Negócio">
               <dl className="space-y-1.5">
                 <Field label="Valor">{value > 0 ? <span className="font-semibold">{formatBRL(value)}</span> : null}</Field>
-                <Field label="Produto">{lead.product ? PRODUCT_LABELS[lead.product] : null}</Field>
+                {/* Dados do lead; o que ele ainda não tem vem da proposta atual (calculadora), como no card. Propostas
+                    novas já preenchem o lead vazio no backend; isto cobre as salvas antes disso. */}
+                <Field label="Produto">{PRODUCT_LABELS[lead.product || PROPOSAL_MODE_PRODUCTS[lead.current_proposal?.mode || ""] || ""] || null}</Field>
                 <Field label="Origem">{lead.origin ? ORIGIN_LABELS[lead.origin] || lead.origin : null}</Field>
                 <Field label="Responsável">{OWNER_LABELS[lead.owner || "sdr"]}</Field>
-                <Field label="Data do evento">{lead.event_date ? formatDay(lead.event_date) : null}</Field>
+                <Field label="Data do evento">{lead.event_date ? formatDay(lead.event_date) : leadWhen(lead)}</Field>
                 <Field label="Público">{lead.guest_count ? `${lead.guest_count} pessoas` : null}</Field>
-                <Field label="Local">{lead.venue}</Field>
+                <Field label="Local">{lead.venue?.trim() || leadWhere(lead)}</Field>
               </dl>
             </Card>
 

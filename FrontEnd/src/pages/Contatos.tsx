@@ -42,9 +42,11 @@ const initials = (name?: string | null) =>
 
 const COLUMNS: ResponsiveColumn<ContactSummary>[] = [
   {
-    id: "contato", header: "Contato", primary: true,
+    // w-full + max-w-0: a coluna fica com o espaço que sobra das outras e nome/empresa longos cortam com "…"
+    // em vez de alargar a tabela além da tela (rolagem lateral)
+    id: "contato", header: "Contato", primary: true, className: "w-full max-w-0",
     cell: (c) => (
-      <span className="flex items-center gap-3 min-w-0">
+      <span className="flex items-center gap-3 min-w-0" title={[c.name, c.company].filter(Boolean).join(" · ") || undefined}>
         <span className="w-9 h-9 rounded-full bg-primary/10 text-primary text-xs font-semibold grid place-items-center shrink-0">{initials(c.name)}</span>
         <span className="min-w-0">
           <span className="block font-medium text-foreground truncate">{c.name || "Sem nome"}</span>

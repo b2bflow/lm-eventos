@@ -178,7 +178,10 @@ class CustomerController(ViewSet):
         customer = CrmContainer.get_customer_service().customer_repo.get_by_id(pk)
         if not customer:
             return Response({"detail": "Lead não encontrado."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(CustomerDTO(customer).data)
+        # Popup do lead: a proposta atual (o que foi preenchido na calculadora) vai junto, como no card do funil
+        data = dict(CustomerDTO(customer).data)
+        data["current_proposal"] = CrmContainer.get_pipeline_service().current_proposals([customer]).get(str(data["id"]))
+        return Response(data)
 
     # --- Ações do card do funil ---------------------------------------------------------
 
