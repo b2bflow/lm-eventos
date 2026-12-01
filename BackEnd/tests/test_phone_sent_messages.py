@@ -143,15 +143,17 @@ def test_redelivered_phone_message_is_saved_once(ai_task):
 
 
 @pytest.mark.django_db
-def test_groups_reactions_and_status_are_ignored(ai_task):
+def test_groups_reactions_and_status_do_not_touch_the_client_conversation(ai_task):
     conversation = ai_conversation()
-    before = MessageModel.objects.count()
+    before = MessageModel.objects(conversation=conversation).count()
 
+    # Grupo vai para a conversa do próprio grupo (Chats internos; ver test_whatsapp_groups.py).
     post(from_phone("oi grupo", isGroup=True, phone="120363000000000000-group"))
     post(from_phone("status", phone="status@broadcast"))
     post(from_phone(reaction={"value": "👍", "referencedMessage": {"messageId": "X"}}))
 
-    assert MessageModel.objects.count() == before
+    assert MessageModel.objects(conversation=conversation).count() == before
+    assert MessageModel.objects.count() == before + 1
     conversation.reload()
     assert conversation.tag == "AGENTE"
 

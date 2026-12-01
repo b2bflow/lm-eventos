@@ -215,7 +215,10 @@ export function ClientProfile({ customer, open, onClose, onEdit, onCloseConversa
                   </h3>
                   <div className="space-y-2">
                     {customer.past_conversations.map(conv => {
-                      const pastStatusInfo = getStatusDisplay(conv.final_customer_status);
+                      // Finalizada sem Venda/Perdido: não tem resultado para mostrar.
+                      const pastStatusInfo = conv.status === "CLOSED" && !conv.final_customer_status
+                        ? { label: "Sem resultado", color: "text-muted-foreground" }
+                        : getStatusDisplay(conv.final_customer_status);
                       return (
                         <div 
                           key={conv.id} 

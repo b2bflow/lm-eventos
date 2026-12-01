@@ -28,6 +28,17 @@ export interface ChatMessage {
   /** Apagada para todos pelo painel (o texto fica só para a equipe). */
   deleted?: boolean;
   deleted_by?: string | null;
+  /** Grupo do WhatsApp: quem mandou a mensagem recebida (nome e telefone do participante). */
+  sender_name?: string | null;
+  sender_phone?: string | null;
+  /** Aviso automático da plataforma enviado ao grupo (ex.: lead qualificado). */
+  platform_notice?: boolean;
+}
+
+/** Nome de quem mandou a mensagem num grupo do WhatsApp (raw_metadata.group_sender), se houver. */
+export function groupSenderName(rawMetadata: unknown): string | null {
+  const sender = (rawMetadata as { group_sender?: { name?: unknown } } | null | undefined)?.group_sender;
+  return typeof sender?.name === "string" && sender.name.trim() ? sender.name.trim() : null;
 }
 
 export function normalizeChatMessageContent(content: unknown): string {
@@ -99,5 +110,8 @@ export function toChatMessage(raw: any): ChatMessage {
     deletable: !!raw.deletable,
     deleted: !!raw.deleted,
     deleted_by: raw.raw_metadata?.deleted_by ?? null,
+    sender_name: groupSenderName(raw.raw_metadata),
+    sender_phone: raw.raw_metadata?.group_sender?.phone ?? null,
+    platform_notice: !!raw.raw_metadata?.platform_notice,
   };
 }

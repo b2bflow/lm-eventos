@@ -90,7 +90,8 @@ class ContactService:
     # --- Leitura ---------------------------------------------------------------------------
 
     def _queryset(self, search=None, contact_type=None, owner=None, partner=None, tag=None):
-        queryset = Customer.objects
+        # Grupos do WhatsApp (Chats internos) não são contatos.
+        queryset = Customer.objects(whatsapp_group__ne=True)
         if tag:
             queryset = queryset.filter(Q(tags=tag) | Q(customer_custom_tag=tag))
         if contact_type:

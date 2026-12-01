@@ -60,7 +60,7 @@ class Command(BaseCommand):
 
         conversations = {c.id: c for c in ConversationModel.objects(id__in=list(stats)).no_dereference()}
         customer_ids = {c.customer.id for c in conversations.values() if c.customer}
-        customers = {c.id: c for c in Customer.objects(id__in=list(customer_ids), human_operator__ne=True)}
+        customers = {c.id: c for c in Customer.objects(id__in=list(customer_ids), human_operator__ne=True, whatsapp_group__ne=True)}
 
         rows = []
         for conversation_id, item in stats.items():

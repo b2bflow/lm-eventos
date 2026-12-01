@@ -62,16 +62,35 @@ class ZAPIClient(IChat):
         value = (phone or "").strip()
         return value.endswith("-group") and value[:-6].replace("-", "").isdigit()
 
+    GROUPS_PAGE_SIZE = 200
+    GROUPS_MAX_PAGES = 20
+
     def list_groups(self) -> list[dict]:
-        """Grupos em que o número da LM está: [{"id": "1203...-group", "name": "..."}]."""
+        """Grupos em que o número da LM está: [{"id": "1203...-group", "name": "...", "last_message_ms": 1730918668000}].
+
+        last_message_ms: hora da última mensagem do grupo (lastMessageTime da Z-API, em ms), ou None.
+        """
         url = f"{self._resolve_url()}/groups"
         headers = {**self._headers, "Client-Token": self._client_token}
-        response = requests.get(url, params={"page": 1, "pageSize": 200}, headers=headers, timeout=20)
-        response.raise_for_status()
-        data = response.json()
-        groups = data if isinstance(data, list) else data.get("groups") or []
-        return [{"id": g.get("phone"), "name": g.get("name") or g.get("phone")} for g in groups
-                if isinstance(g, dict) and self.is_group(g.get("phone"))]
+        found: list[dict] = []
+        seen: set[str] = set()
+        for page in range(1, self.GROUPS_MAX_PAGES + 1):
+            response = requests.get(url, params={"page": page, "pageSize": self.GROUPS_PAGE_SIZE}, headers=headers, timeout=20)
+            response.raise_for_status()
+            data = response.json()
+            groups = data if isinstance(data, list) else data.get("groups") or []
+            for g in groups:
+                if not isinstance(g, dict) or not self.is_group(g.get("phone")) or g["phone"] in seen:
+                    continue
+                seen.add(g["phone"])
+                try:
+                    last_ms = int(g.get("lastMessageTime") or 0) or None
+                except (TypeError, ValueError):
+                    last_ms = None
+                found.append({"id": g["phone"], "name": g.get("name") or g["phone"], "last_message_ms": last_ms})
+            if len(groups) < self.GROUPS_PAGE_SIZE:
+                break
+        return found
 
     def __validate_cell_number(self, cell_number: str) -> bool:
         # Verifica se o celular não está vazio

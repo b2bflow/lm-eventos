@@ -16,7 +16,8 @@ class IConversationService(ABC):
 
 class IMessageService(ABC):
     @abstractmethod
-    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None) -> Any:
+    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None,
+                                 repeated: bool = False) -> Any:
         pass
 
     @abstractmethod

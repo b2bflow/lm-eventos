@@ -1,4 +1,4 @@
-import { Send, Loader2, Paperclip, MoreVertical, Sparkles, CheckCircle, ArrowLeft, History, Phone, StickyNote, Zap, Smartphone, Archive, ArchiveRestore, ChevronDown, Ban, Trash2 } from "lucide-react";
+import { Send, Loader2, Paperclip, MoreVertical, Sparkles, CheckCircle, ArrowLeft, History, Phone, StickyNote, Zap, Smartphone, Archive, ArchiveRestore, ChevronDown, Ban, Trash2, Users, Bell } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -19,6 +19,19 @@ import type { QuickReply } from "@/hooks/useLmSettings";
 
 export type Message = ChatMessage;
 
+// Cor fixa por participante do grupo (como no WhatsApp), legível no claro e no escuro.
+const SENDER_COLORS = [
+    "text-sky-700 dark:text-sky-300", "text-emerald-700 dark:text-emerald-300", "text-violet-700 dark:text-violet-300",
+    "text-rose-700 dark:text-rose-300", "text-amber-700 dark:text-amber-300", "text-teal-700 dark:text-teal-300",
+    "text-fuchsia-700 dark:text-fuchsia-300", "text-orange-700 dark:text-orange-300",
+];
+
+function senderColor(key: string): string {
+    let hash = 0;
+    for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+    return SENDER_COLORS[Math.abs(hash) % SENDER_COLORS.length];
+}
+
 interface ChatAreaProps {
     conversationId: string | null;
     conversationData?: { name: string; phone: string };
@@ -38,6 +51,8 @@ interface ChatAreaProps {
     /** Conversa nos Chats internos (fora da lista principal, sem IA) e o botão que põe ou tira de lá. */
     isInternal?: boolean;
     onToggleInternal?: () => void;
+    /** Grupo do WhatsApp: mostra quem mandou cada mensagem; sem IA, perfil de lead nem ligação. */
+    isGroup?: boolean;
     /** Ex.: "IA retomada por Erica" (quem fez a última passagem). */
     handoverInfo?: string;
     onAddNote?: (text: string) => void;
@@ -73,6 +88,7 @@ export function ChatArea({
     aiBlockedReason = "Parceiro fica com a Erica: a IA não atende este contato.",
     isInternal = false,
     onToggleInternal,
+    isGroup = false,
     handoverInfo,
     onAddNote,
     onCall,
@@ -213,14 +229,16 @@ export function ChatArea({
                     </Button>
                     <Avatar className="w-9 h-9 sm:w-10 sm:h-10 border-2 border-primary/20 shrink-0">
                         <AvatarFallback className="bg-primary/10 text-primary font-medium">
-                            {conversationData?.name?.charAt(0).toUpperCase() || "P"}
+                            {isGroup ? <Users className="w-4 h-4" /> : conversationData?.name?.charAt(0).toUpperCase() || "P"}
                         </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 truncate pr-2">
                         <h3 className="font-semibold text-foreground text-sm truncate">
                             {conversationData?.name || "Desconhecido"}
                         </h3>
-                        <p className="text-xs text-muted-foreground truncate">{conversationData?.phone || "Sem telefone"}</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                            {isGroup ? "Grupo do WhatsApp · Chats internos" : conversationData?.phone || "Sem telefone"}
+                        </p>
                     </div>
                 </div>
                 
@@ -257,7 +275,7 @@ export function ChatArea({
                         </Button>
                     )}
 
-                    {isAIActive ? (
+                    {isGroup ? null : isAIActive ? (
                         <Button variant="outline" size="sm" onClick={() => onToggleAI("OPERADOR")}
                             title={handoverInfo ? `${handoverInfo}. Clique para assumir a conversa.` : "IA respondendo. Clique para assumir a conversa."}
                             className="h-8 px-2 sm:px-3 text-xs font-bold text-purple-600 border-purple-500/40 bg-purple-500/10 hover:bg-purple-500/20">
@@ -273,9 +291,11 @@ export function ChatArea({
                         </Button>
                     )}
 
-                    <Button variant="ghost" size="icon" onClick={onToggleProfile} className={cn("text-muted-foreground h-8 w-8 sm:h-9 sm:w-9", isProfileOpen && "bg-secondary")}>
-                        <MoreVertical className="w-5 h-5" />
-                    </Button>
+                    {!isGroup && (
+                        <Button variant="ghost" size="icon" onClick={onToggleProfile} className={cn("text-muted-foreground h-8 w-8 sm:h-9 sm:w-9", isProfileOpen && "bg-secondary")}>
+                            <MoreVertical className="w-5 h-5" />
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -372,6 +392,18 @@ export function ChatArea({
                                             ? "bg-purple-600 text-white rounded-tr-none" 
                                             : "bg-primary text-primary-foreground rounded-tr-none"
                                 )}>
+                                    {isIncoming && msg.sender_name && (
+                                        <p className={cn("text-xs font-bold mb-0.5 truncate", senderColor(msg.sender_phone || msg.sender_name))}
+                                            title={msg.sender_phone ? `${msg.sender_name} · ${msg.sender_phone}` : msg.sender_name}>
+                                            {msg.sender_name}
+                                        </p>
+                                    )}
+                                    {!isIncoming && msg.platform_notice && (
+                                        <div className="flex items-center gap-1 mb-1 opacity-70">
+                                            <Bell className="w-3 h-3" />
+                                            <span className="text-[10px] uppercase font-bold">Aviso automático</span>
+                                        </div>
+                                    )}
                                     {!isIncoming && msg.role === "assistant" && (
                                         <div className="flex items-center gap-1 mb-1 opacity-70">
                                             <Sparkles className="w-3 h-3" />

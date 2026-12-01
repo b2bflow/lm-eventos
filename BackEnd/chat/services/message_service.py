@@ -248,7 +248,30 @@ class MessageService(IMessageService):
 
         return False
 
-    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None) -> Any:
+    @staticmethod
+    def _unanswered_repeat(conversation, customer_id: str, content: str) -> bool:
+        """O cliente mandou de novo o mesmo texto e, desde a anterior, ninguém respondeu nem mudou a
+        conversa (resposta da IA ou da equipe, retomada da IA, nota...). Ex.: clique repetido no
+        anúncio, "oi" de novo esperando resposta. O menu automático não conta como resposta (é o que
+        o clique repetido no anúncio recebe). Uma resposta igual a outra pergunta ("sim", "2") ou o
+        mesmo texto depois de retomar a IA não é repetição: segue o fluxo normal."""
+        from mongoengine.queryset.visitor import Q
+        from chat.models.message_model import MessageModel
+        normalized = (content or "").strip().lower()
+        recent = MessageModel.objects(customer=customer_id, direction='INCOMING').order_by('-created_at').limit(20)
+        previous = next((m for m in recent if (m.content or "").strip().lower() == normalized), None)
+        if previous is None:
+            # Chegaram juntas: a primeira ainda está sendo gravada e é ela que ganha a resposta.
+            return True
+        if previous.conversation.id != conversation.id:
+            return False
+        answered = Q(direction='INTERNAL') | Q(direction='OUTGOING', hidden_from_ai__ne=True)
+        return not MessageModel.objects(answered, conversation=conversation,
+                                        created_at__gt=previous.created_at).first()
+
+    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None,
+                                 repeated: bool = False) -> Any:
+        """repeated: o webhook viu o mesmo texto desse número há pouco (WebhookGuardService)."""
         try:
             # Verifica se o numero e conteudo sao validos
             if not phone or not content:
@@ -317,6 +340,7 @@ class MessageService(IMessageService):
 
             # 2. Passamos a variavel patient_id para as duas funcoes do repositorio
             conversation = self.conversation_repo.get_active_conversation(customer_id)
+            new_conversation = not conversation
 
             if not conversation:
                 conversation = self.conversation_repo.create_conversation(customer_id)
@@ -330,6 +354,10 @@ class MessageService(IMessageService):
                 from crm.models.quote_model import Quote
                 conversation.quote = Quote.objects(id=active_quote.get("id")).first()
 
+            # Repetição sem nada nosso no meio: fica na conversa (a equipe vê), mas não ganha outra
+            # resposta automática nem entra no contexto da IA (o debounce da IA olha a última visível).
+            quiet_repeat = repeated and not new_conversation and self._unanswered_repeat(conversation, customer_id, content)
+
             message_type, media_url = self._extract_media(raw_metadata)
             message = self._save_and_notify(
                 conversation_id=str(conversation.id),
@@ -341,6 +369,7 @@ class MessageService(IMessageService):
                 message_type=message_type,
                 media_url=media_url,
                 status='RECEIVED',
+                hidden_from_ai=quiet_repeat,
             )
 
             conversation.updated_at = datetime.now()
@@ -356,6 +385,10 @@ class MessageService(IMessageService):
 
             self.conversation_repo.update_conversation(conversation)
             self._touch_customer_interaction(customer_id)
+
+            if quiet_repeat:
+                logger.info("[MessageService] Texto repetido de %s sem resposta no meio: salvo, sem nova resposta automática.", phone)
+                return message
 
             if is_blocked:
                 logger.info(

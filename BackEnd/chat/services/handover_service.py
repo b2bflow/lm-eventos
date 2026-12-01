@@ -84,6 +84,8 @@ class ConversationHandoverService:
         conversation.handover_at = now
         conversation.updated_at = now
         conversation.save()
+        if mode == 'AGENTE' and customer:
+            self._release_customer_for_ai(customer)
 
         # `mode` no evento: o painel troca a etiqueta IA/Operador da conversa na hora.
         self._internal(conversation, text, 'event', user, extra={"mode": mode})
@@ -93,6 +95,20 @@ class ConversationHandoverService:
                 description=text.split(".")[0] + ".", metadata={"conversation_id": str(conversation.id), "mode": mode},
             )
         return conversation
+
+    @staticmethod
+    def _release_customer_for_ai(customer) -> None:
+        """Tira o que impede a IA de responder a próxima mensagem do cliente.
+
+        Ao passar a conversa para a equipe, as ferramentas da IA (humano, resumo, visita técnica,
+        agendamento) bloqueiam o cliente por 24 h e marcam `new_service`. Sem limpar isso, a
+        mensagem seguinte via o bloqueio e devolvia a conversa para operador (IA muda), ou o
+        cliente recebia o menu de boas-vindas de novo. Com `send_button` ligado ele receberia
+        "selecione uma das opções" em vez da IA.
+        """
+        customer.update(set__blocked_until=None, set__silenced_until=None,
+                        set__new_service=False, set__send_button=False)
+        customer.reload()
 
     # --- Atribuição ----------------------------------------------------------------------
 

@@ -26,14 +26,15 @@ class Customer(Document):
         'indexes': [
             'name', 'phone', 'customer_state_now', '-created_at',
             'product', 'owner', 'human_operator', 'flags', 'next_action_at', 'funnel_entered_at',
-            'funnel_archived_at', 'whatsapp_lid',
+            'funnel_archived_at', 'whatsapp_lid', 'whatsapp_group',
             'tags',
         ],
         'strict': False
     }
 
     name = StringField(max_length=120, null=True)
-    phone = StringField(max_length=30, unique=True, required=True)
+    # Número, `<dígitos>@lid` ou, para grupo do WhatsApp, o id da Z-API (`<dígitos>-group`, até ~30 caracteres).
+    phone = StringField(max_length=40, unique=True, required=True)
     agent = StringField(null=True)
     STATE_CHOICES = tuple((s, domain.STAGE_LABELS[s]) for s in domain.STAGES) + tuple(
         (s, f'{s} (antigo)') for s in domain.LEGACY_STAGES
@@ -79,6 +80,9 @@ class Customer(Document):
     human_operator = BooleanField(default=False)  # parceiro/cliente antigo: fica com a Erica, fora da fila da SDR
     # "Chats internos" da aba WhatsApp (como o Arquivadas do WhatsApp): conversa sem IA e fora da lista principal.
     internal_chat = BooleanField(default=False)
+    # Grupo do WhatsApp em que o número da LM está (chat.services.group_message_service): fica sempre nos
+    # Chats internos, sem IA, e fora de Contatos, funil, leads e relatórios. `phone` guarda o id do grupo.
+    whatsapp_group = BooleanField(default=False)
     # Identificador privado do WhatsApp (`<dígitos>@lid`) do contato, quando a Z-API manda (chat.services.whatsapp_identity).
     whatsapp_lid = StringField(null=True)
     product = StringField(choices=tuple(domain.PRODUCTS), null=True)

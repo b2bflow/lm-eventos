@@ -69,6 +69,10 @@ interface ChatMessage {
 
 const CONTACT_PREFIX = "contact:";
 
+// Grupos do WhatsApp sem conversa ainda: busca na Z-API uma vez por carga do painel (o backend
+// também limita a uma vez a cada 10 min).
+let groupsSyncRequested = false;
+
 export default function WhatsApp() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   // Guarda a conversa aberta: ela pode sair da lista filtrada (busca/aba) sem fechar o chat.
@@ -105,7 +109,8 @@ export default function WhatsApp() {
   };
   const [callOpen, setCallOpen] = useState(false);
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
-  const [closeStatus, setCloseStatus] = useState<"WON" | "LOST">("WON");
+  // Nenhum escolhido = só finalizar a conversa, sem venda nem perda.
+  const [closeStatus, setCloseStatus] = useState<"WON" | "LOST" | null>(null);
   const [closeContractValue, setCloseContractValue] = useState("");
   const [closeNotes, setCloseNotes] = useState("");
   const [contactCandidates, setContactCandidates] = useState<ContactSearchResult[]>([]);
@@ -125,10 +130,22 @@ export default function WhatsApp() {
     internalFolder,
   } = useConversations(activeTab, search, listFilters);
 
+  // Traz para os Chats internos os grupos do WhatsApp que ainda não apareceram.
+  useEffect(() => {
+    if (groupsSyncRequested) return;
+    groupsSyncRequested = true;
+    api.post<{ created?: number; renamed?: number }>("/chat/groups/sync/", {})
+      .then(({ data }) => {
+        if (data?.created || data?.renamed) refreshFirstConversationPages(queryClient);
+      })
+      .catch(() => undefined);
+  }, [queryClient]);
+
   const selectedConversationObj =
     conversations.find((c) => c.id === selectedConversationId) ??
     (selectedSnapshot?.id === selectedConversationId ? selectedSnapshot : undefined);
   const isClosed = selectedConversationObj?.status === "CLOSED" || selectedConversationObj?.status === "ARCHIVED";
+  const isGroup = !!selectedConversationObj?.customer_whatsapp_group;
 
   useEffect(() => {
     const fresh = conversations.find((c) => c.id === selectedConversationId);
@@ -318,7 +335,9 @@ export default function WhatsApp() {
   };
 
   const closeConversationMutation = useMutation({
-    mutationFn: async ({ id, finalStatus, contractValue, notes }: { id: string, finalStatus: "WON" | "LOST", contractValue?: string, notes?: string }) => {
+    // Grupo do WhatsApp não tem venda/perda: fecha sem final_customer_status.
+    // null = finalizar sem resultado (o backend não mexe no lead nem no orçamento).
+    mutationFn: async ({ id, finalStatus, contractValue, notes }: { id: string, finalStatus?: "WON" | "LOST" | null, contractValue?: string, notes?: string }) => {
       await api.patch(`/chat/conversations/${id}/`, {
         status: "CLOSED",
         final_customer_status: finalStatus,
@@ -344,7 +363,7 @@ export default function WhatsApp() {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
       setIsCloseDialogOpen(false);
-      setCloseStatus("WON");
+      setCloseStatus(null);
       setCloseContractValue("");
       setCloseNotes("");
       setSelectedConversationId(null);
@@ -464,6 +483,7 @@ export default function WhatsApp() {
       aiQualified: !!c.customer_ai_qualified_at,
       quoteRequested: !!c.customer_quote_requested_at,
       internal: !!c.customer_internal_chat,
+      group: !!c.customer_whatsapp_group,
       tags: c.customer_tags,
     }));
     contactCandidates.forEach((contact) =>
@@ -542,22 +562,26 @@ export default function WhatsApp() {
                     ? "Chat interno não tem IA. Tire dos Chats internos para a IA atender."
                     : undefined}
                   isInternal={!!selectedConversationObj.customer_internal_chat}
-                  onToggleInternal={() => internalMutation.mutate({
+                  // Grupo fica sempre nos Chats internos: sem o botão de tirar de lá.
+                  onToggleInternal={isGroup ? undefined : () => internalMutation.mutate({
                     id: selectedConversationId,
                     internal: !selectedConversationObj.customer_internal_chat,
                   })}
+                  isGroup={isGroup}
                   handoverInfo={selectedConversationObj.handover_by_name
                     ? `${selectedConversationObj.tag === "AGENTE" ? "IA retomada" : "Assumida"} por ${selectedConversationObj.handover_by_name} em ${formatDateTime(selectedConversationObj.handover_at)}`
                     : undefined}
                   onAddNote={(text) => noteMutation.mutate({ id: selectedConversationId, text })}
-                  onCall={handleCall}
+                  onCall={isGroup ? undefined : handleCall}
                   quickReplies={quickRepliesFor(lmSettings, selectedConversationObj.customer_product,
                     selectedConversationObj.customer_name, me?.first_name || (lmSettings?.sdr_name as string) || "")}
                   isProfileOpen={isProfileOpen}
                   onToggleProfile={() => setIsProfileOpen(!isProfileOpen)}
                   onBack={() => setSelectedConversationId(null)}
                   isClosed={isClosed}
-                  onCloseConversation={() => setIsCloseDialogOpen(true)}
+                  onCloseConversation={() => (isGroup
+                    ? closeConversationMutation.mutate({ id: selectedConversationId })
+                    : setIsCloseDialogOpen(true))}
                   onOpenConversation={() => openConversationMutation.mutate(selectedConversationId!)}
                   onLoadOlder={handleLoadOlderMessages}
                   hasOlder={!!hasOlderMessages}
@@ -576,7 +600,7 @@ export default function WhatsApp() {
         </main>
       </div>
 
-      {selectedConversationObj && (
+      {selectedConversationObj && !isGroup && (
         <ClientProfile
           open={isProfileOpen}
           onClose={() => setIsProfileOpen(false)}
@@ -628,18 +652,26 @@ export default function WhatsApp() {
               <Button
                 type="button"
                 variant={closeStatus === "WON" ? "default" : "outline"}
-                onClick={() => setCloseStatus("WON")}
+                aria-pressed={closeStatus === "WON"}
+                onClick={() => setCloseStatus(closeStatus === "WON" ? null : "WON")}
               >
                 Venda
               </Button>
               <Button
                 type="button"
                 variant={closeStatus === "LOST" ? "default" : "outline"}
-                onClick={() => setCloseStatus("LOST")}
+                aria-pressed={closeStatus === "LOST"}
+                onClick={() => setCloseStatus(closeStatus === "LOST" ? null : "LOST")}
               >
                 Perdido
               </Button>
             </div>
+
+            {!closeStatus && (
+              <p className="text-xs text-muted-foreground">
+                Sem escolher Venda ou Perdido, a conversa só é finalizada. O lead e o orçamento continuam como estão.
+              </p>
+            )}
 
             {closeStatus === "WON" && (
               <Input

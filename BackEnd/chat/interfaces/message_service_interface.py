@@ -31,7 +31,8 @@ class IMessageService(ABC):
         pass
 
     @abstractmethod
-    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None) -> Any:
+    def process_incoming_message(self, phone: str, content: str, external_id: str = None, raw_metadata: dict = None,
+                                 repeated: bool = False) -> Any:
         """
         Processa uma mensagem de texto já estruturada vinda do usuário final, 
         cria/recupera o paciente e a conversa, e salva a mensagem no banco.

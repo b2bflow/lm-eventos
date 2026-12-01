@@ -48,7 +48,8 @@ class CustomerRepository(ICustomerRepository):
         custom_tag_filter: str | None = None,
     ) -> list[dict]:
         with self.db.get_connection_context():
-            customers = Customer.objects()
+            # Grupos do WhatsApp (Chats internos) não são leads nem contam no painel.
+            customers = Customer.objects(whatsapp_group__ne=True)
 
             if status_filter and status_filter != 'all':
                 customers = customers.filter(customer_state_now=status_filter)
@@ -71,7 +72,7 @@ class CustomerRepository(ICustomerRepository):
                        offset: int = 0, limit: int = 10, custom_tag_filter: str | None = None) -> tuple[list[dict], int]:
         from crm import domain
         with self.db.get_connection_context():
-            customers = Customer.objects()
+            customers = Customer.objects(whatsapp_group__ne=True)
             if status_filter and status_filter != 'all':
                 legacy = [old for old in domain.LEGACY_STAGES if domain.resolve_legacy_stage(old) == status_filter]
                 customers = customers.filter(customer_state_now__in=[status_filter, *legacy])
@@ -197,6 +198,7 @@ class CustomerRepository(ICustomerRepository):
                 last_message_attendant__lte=four_hours_ago,
                 followup_sent=False,
                 agent__ne="meeting_agent",
+                whatsapp_group__ne=True,
             )
 
         return [customer.to_dict() for customer in customers]

@@ -42,6 +42,8 @@ class ConversationSerializer(DocumentSerializer):
                                                            allow_null=True, default=None)
     handover_by_name = serializers.SerializerMethodField()
     customer_internal_chat = serializers.BooleanField(source='customer.internal_chat', read_only=True, default=False)
+    # Grupo do WhatsApp (sempre nos Chats internos; customer_phone é o id do grupo na Z-API).
+    customer_whatsapp_group = serializers.BooleanField(source='customer.whatsapp_group', read_only=True, default=False)
 
 
     class Meta:
@@ -57,7 +59,7 @@ class ConversationSerializer(DocumentSerializer):
             'final_customer_status', 'past_conversations', 'past_quotes',
             'needs_attention', 'blocked_until', 'assignee', 'handover_by', 'handover_by_name', 'handover_at',
             'customer_product', 'customer_human_operator', 'customer_ai_qualified_at', 'customer_quote_requested_at',
-            'customer_funnel_entered_at', 'customer_internal_chat',
+            'customer_funnel_entered_at', 'customer_internal_chat', 'customer_whatsapp_group',
         ]
 
     def get_last_interaction_at(self, obj):

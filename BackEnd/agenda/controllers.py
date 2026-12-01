@@ -13,6 +13,7 @@ from crm.services.pipeline_service import PermissionDeniedError
 from agenda.services.google_calendar_client import (
     GoogleCalendarClient, GoogleNotConfigured, is_configured, redirect_uri, refresh_token,
 )
+from crm.controllers.customer_controller import CronOrAuthenticated
 from crm.models.lm_settings_model import LmSettings
 from users.permissions import has_role
 from utils.logger import logger
@@ -193,6 +194,19 @@ class GoogleCallbackController(APIView):
         cfg.google_sync_token = ""
         cfg.save()
         return redirect(f"{front}/agenda?google=ok")
+
+
+class RemindersRunController(APIView):
+    """Agendador externo (Cronicle), a cada 5 min, com o cabeçalho X-Cron-Token (env CRON_TOKEN): lembretes de
+    24 h e 2 h e o link da reunião online às 08:00 do dia. Pode rodar junto com o Celery beat sem duplicar."""
+    permission_classes = [CronOrAuthenticated]
+
+    def post(self, request):
+        try:
+            return Response({"sent": service.send_reminders()})
+        except Exception as e:
+            logger.error(f"[Agenda] Falha ao enviar os lembretes: {e}")
+            return Response({"detail": "Falha ao enviar os lembretes."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class GoogleSyncController(APIView):

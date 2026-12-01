@@ -92,7 +92,13 @@ def _meet_link(created: dict) -> str | None:
          if ep.get("entryPointType") == "video"), None)
 
 
-MEETING_LINK_BEFORE = timedelta(hours=1)  # link da call para o cliente
+MEETING_LINK_HOUR = 8  # link da call para o cliente às 08:00 (Brasília) do dia da reunião
+LINK_SENT, LINK_MISSING = "link_cliente", "link_ausente"  # marcas em CalendarEvent.reminders_sent
+
+
+def _claim(event: CalendarEvent, tag: str) -> bool:
+    """Marca o lembrete no evento antes de enviar, de forma atômica: só quem marcou envia."""
+    return bool(CalendarEvent.objects(id=event.id, reminders_sent__ne=tag).update_one(push__reminders_sent=tag))
 
 
 def _greeting(local_now: datetime) -> str:
@@ -102,15 +108,14 @@ def _greeting(local_now: datetime) -> str:
 
 
 def meeting_link_message(customer_name: str | None, start_utc: datetime, link: str, now_utc: datetime) -> str:
-    """Mensagem do link da reunião online, 1 h antes (texto do João, 05/11/2026)."""
+    """Mensagem do link da reunião online, no dia da reunião (texto do João, 05/11/2026)."""
     local_now, local_start = to_local(now_utc), to_local(start_utc)
     first = (customer_name or "").strip().split(" ")[0]
     name = f" {first}" if first and not first.startswith("WhatsApp") else ""
-    day = "hoje" if local_start.date() == local_now.date() else "amanhã"
     return "\n".join([
         f"{_greeting(local_now)}{name}! Tudo bem?",
         "",
-        f"Para facilitar seu acesso a nossa reunião de {day} as {local_start:%H:%M} segue link da call",
+        f"Para facilitar seu acesso a nossa reunião de hoje as {local_start:%H:%M} segue link da call",
         "",
         link,
         "",
@@ -354,9 +359,21 @@ class AgendaService:
                      f"Endereço: {event.location}"]
         lines.append("Qualquer necessidade, estamos à disposição.")
         try:
-            CrmContainer.get_notification_service().chat.send_message(phone=customer.phone, message="\n".join(lines))
+            sent = CrmContainer.get_notification_service().chat.send_message(phone=customer.phone,
+                                                                             message="\n".join(lines))
         except Exception as e:
             logger.error(f"[Agenda] Falha ao avisar o cliente {customer.phone}: {e}")
+            return
+        if not sent or not event.id:
+            return
+        # A confirmação já diz o horário: lembrete do cliente que cairia logo em seguida não sai.
+        now = datetime.utcnow()
+        for key, delta in (("24h", timedelta(hours=24)), ("2h", timedelta(hours=2))):
+            if event.start - now <= delta:
+                _claim(event, f"{key}_cliente")
+        # Marcada (ou remarcada) para o próprio dia com o link na confirmação: o link das 08:00 não repete.
+        if event.type == "reuniao_online" and event.meet_link and to_local(now).date() == to_local(event.start).date():
+            _claim(event, LINK_SENT)
 
     def _rescheduled(self, event: CalendarEvent, user, notify_customer: bool):
         if not event.customer:
@@ -745,9 +762,11 @@ class AgendaService:
         removed = CalendarEvent.objects(source="google").delete()
         return {"disconnected": True, "mirror_removed": removed}
 
-    # --- Lembretes (24 h e 2 h antes; link da reunião online 1 h antes) ---------------------
+    # --- Lembretes (24 h e 2 h antes; link da reunião online às 08:00 do dia) -----------------
 
     def send_reminders(self, now: datetime | None = None) -> int:
+        """Roda pelo Celery beat ou pelo Cronicle (POST /agenda/reminders/run/), a cada 5 min. Cada lembrete é
+        marcado no evento antes de sair, então rodadas repetidas ou simultâneas não enviam em dobro."""
         now = now or datetime.utcnow()
         self.extend_series(now + timedelta(days=2))  # séries longas: garante as ocorrências dos próximos dias
         notifications = CrmContainer.get_notification_service()
@@ -759,20 +778,20 @@ class AgendaService:
             window = CalendarEvent.objects(status="confirmado", type__in=["reuniao_online", "visita_tecnica"],
                                            start__gt=now, start__lte=now + delta)
             for event in window:
-                done = set(event.reminders_sent or [])
                 label = EVENT_TYPES[event.type].lower()
-                if f"{key}_erica" not in done:
+                if _claim(event, f"{key}_erica"):
                     who = event.customer.name if event.customer else event.title
                     notifications.notify_erica("\n".join([
                         f"Lembrete: {label} em {_when(event.start)}.",
                         f"Cliente: {who}",
                         f"Local: {event.location}" if event.location else f"Link: {event.meet_link or 'a definir'}",
                     ]))
-                    done.add(f"{key}_erica")
                     sent += 1
-                # Reunião online: em vez do lembrete de 2 h, o cliente recebe o link da call 1 h antes.
-                skip_client = key == "2h" and event.type == "reuniao_online"
-                if event.customer and f"{key}_cliente" not in done and not skip_client:
+                # Reunião online a partir das 08:00: o cliente já recebe o link da call às 08:00 (sem lembrete
+                # de 2 h). Antes das 08:00 não há link do dia, então o lembrete de 2 h continua.
+                skip_client = (key == "2h" and event.type == "reuniao_online"
+                               and to_local(event.start).hour >= MEETING_LINK_HOUR)
+                if event.customer and not skip_client and _claim(event, f"{key}_cliente"):
                     lines = [f"Lembrete: sua {label} com a LM Eventos é em {_when(event.start)}."]
                     if event.meet_link:
                         lines.append(f"Link: {event.meet_link}")
@@ -782,32 +801,32 @@ class AgendaService:
                         notifications.chat.send_message(phone=event.customer.phone, message="\n".join(lines))
                     except Exception as e:
                         logger.error(f"[Agenda] Falha no lembrete do cliente: {e}")
-                    done.add(f"{key}_cliente")
                     sent += 1
-                event.reminders_sent = sorted(done)
-                event.save()
         return sent
 
     def _send_meeting_links(self, now: datetime, notifications) -> int:
-        """Reunião online com lead: 1 h antes o cliente recebe o link da call (uma vez por horário; remarcar
-        zera os lembretes). Sem link no evento, a Erica é avisada e o envio fica para quando o link existir."""
+        """Reunião online com lead: a partir das 08:00 (Brasília) do dia da reunião o cliente recebe o link da
+        call, uma vez por horário (remarcar zera os lembretes). Rodada atrasada ainda envia até a reunião
+        começar. Sem link no evento, a Erica é avisada e o envio fica para quando o link existir."""
+        local_now = to_local(now)
+        if local_now.hour < MEETING_LINK_HOUR:
+            return 0
         sent = 0
         window = CalendarEvent.objects(status="confirmado", type="reuniao_online",
-                                       start__gt=now, start__lte=now + MEETING_LINK_BEFORE)
+                                       start__gt=now, start__lt=_midnight(local_now.date() + timedelta(days=1)))
         for event in window:
             customer = event.customer
-            done = set(event.reminders_sent or [])
-            if not customer or "1h_cliente" in done:
+            if not customer or LINK_SENT in (event.reminders_sent or []):
                 continue
             who = customer.name or format_phone(customer.phone)
             if not (event.meet_link or "").strip():
-                if "1h_sem_link" not in done:
+                if _claim(event, LINK_MISSING):
                     notifications.notify_erica(
-                        f"Atenção: a reunião online com {who} às {to_local(event.start):%H:%M} não tem link "
-                        f"cadastrado. O link não foi enviado ao cliente; envie manualmente.")
-                    done.add("1h_sem_link")
-                    event.update(set__reminders_sent=sorted(done))
+                        f"Atenção: a reunião online de hoje com {who} às {to_local(event.start):%H:%M} não tem "
+                        f"link cadastrado. O link não foi enviado ao cliente; envie manualmente.")
                     sent += 1
+                continue
+            if not _claim(event, LINK_SENT):  # marcado mesmo se o envio falhar: nada de reenviar a cada rodada
                 continue
             text = meeting_link_message(customer.name, event.start, event.meet_link.strip(), now)
             try:
@@ -815,8 +834,6 @@ class AgendaService:
             except Exception as e:
                 logger.error(f"[Agenda] Falha ao enviar o link da reunião para {customer.phone}: {e}")
                 ok = False
-            done.add("1h_cliente")  # marcado mesmo em falha: nada de reenviar a cada rodada
-            event.update(set__reminders_sent=sorted(done))
             if ok:
                 sent += 1
                 sent_ids = list(getattr(notifications.chat, "last_sent_ids", None) or [])

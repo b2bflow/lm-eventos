@@ -64,9 +64,18 @@ class ConversationService(IConversationService):
                 
             if 'status' in data and data['status'] in ['OPEN', 'CLOSED', 'ARCHIVED']:
                 conversation.status = data['status']
-                if data['status'] == 'CLOSED':
-                    final_status = data.get('final_customer_status') or getattr(conversation.customer, 'customer_state_now', 'ANALYSIS')
-                    conversation.final_customer_status = final_status 
+                # Grupo do WhatsApp não é lead: finalizar só fecha a conversa (sem venda/perda nem orçamento).
+                is_group = bool(getattr(conversation.customer, 'whatsapp_group', False))
+                if data['status'] == 'CLOSED' and is_group:
+                    conversation.final_customer_status = None
+                elif data['status'] == 'CLOSED':
+                    # "Finalizar" sem escolher Venda nem Perdido: o painel manda final_customer_status null.
+                    # A conversa só fecha; lead e orçamento ficam como estão. Sem a chave vale o status
+                    # atual do cliente, como antes (que pode ser LOST e fecharia o orçamento como perdido).
+                    no_result = 'final_customer_status' in data and not data['final_customer_status']
+                    final_status = None if no_result else (
+                        data.get('final_customer_status') or getattr(conversation.customer, 'customer_state_now', 'ANALYSIS'))
+                    conversation.final_customer_status = final_status
 
                     self.customer_repo.update(
                         id=str(conversation.customer.id),

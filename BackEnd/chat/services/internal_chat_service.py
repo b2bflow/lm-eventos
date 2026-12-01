@@ -3,6 +3,7 @@ a ver com a IA nem com orçamento e que são vistas pelo celular.
 
 A marca fica no contato (Customer.internal_chat), então as próximas conversas dele também ficam
 nos Chats internos. Mover para lá pausa a IA; tirar de lá não religa a IA sozinho.
+Grupos do WhatsApp (chat.services.group_message_service) ficam sempre nos Chats internos.
 """
 from chat.models.conversation_model import ConversationModel
 from chat.services.handover_service import ConversationHandoverService, _get, user_display_name
@@ -18,6 +19,8 @@ class InternalChatService:
         if not customer:
             raise ValueError("Conversa sem contato.")
         internal = bool(internal)
+        if customer.whatsapp_group and not internal:
+            raise ValueError("Grupo do WhatsApp fica sempre nos Chats internos.")
         if bool(customer.internal_chat) == internal:
             return conversation
 

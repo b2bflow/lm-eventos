@@ -18,8 +18,9 @@ def handle_whatsapp_message_received(payload: dict):
         message_service.process_incoming_message(
             phone=phone, 
             content=content, 
-            external_id=external_id, 
-            raw_metadata=raw_metadata
+            external_id=external_id,
+            raw_metadata=raw_metadata,
+            repeated=bool(payload.get('repeated')),
         )
         logger.info(f"[ChatListeners] Mensagem processada para o telefone {phone}.")
     except Exception as e:

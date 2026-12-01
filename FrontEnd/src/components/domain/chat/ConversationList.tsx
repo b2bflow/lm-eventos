@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { MessageSquare, Sparkles, User, CheckCircle2, Clock, Search, Loader2, BadgeCheck, UserCheck, Archive, ArrowLeft, FileText } from "lucide-react";
+import { MessageSquare, Sparkles, User, CheckCircle2, Clock, Search, Loader2, BadgeCheck, UserCheck, Archive, ArrowLeft, Users, FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_SOLID, OWNER_LABELS, conversationResponsible, resolveStage } from "@/constants/mappings";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,6 +29,8 @@ interface Conversation {
   quoteRequested?: boolean;
   /** Conversa dos Chats internos (sem IA): no lugar das etiquetas de IA e etapa aparece "Interno". */
   internal?: boolean;
+  /** Grupo do WhatsApp (sempre nos Chats internos). */
+  group?: boolean;
   /** Tags (etiquetas) do cliente. */
   tags?: string[];
 }
@@ -234,7 +236,7 @@ export function ConversationList({
                       "font-bold",
                       selectedId === conv.id ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
                     )}>
-                      {conv.name.substring(0, 2).toUpperCase()}
+                      {conv.group ? <Users className="w-4 h-4" /> : conv.name.substring(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
                   
@@ -261,7 +263,13 @@ export function ConversationList({
                     {/* LINHA INFERIOR: Tags (Esquerda) e Horário (Direita) */}
                     <div className="flex items-end justify-between gap-2 mt-auto">
                       <div className="flex flex-wrap items-center gap-2">
-                        {!conv.finished && conv.internal && (
+                        {!conv.finished && conv.group && (
+                          <span className="flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                            title="Grupo do WhatsApp: fica sempre nos Chats internos, sem IA">
+                            <Users className="w-3 h-3" />Grupo
+                          </span>
+                        )}
+                        {!conv.finished && conv.internal && !conv.group && (
                           <span className="flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                             title="Chat interno: sem IA, fora da lista principal">
                             <Archive className="w-3 h-3" />Interno
@@ -313,7 +321,7 @@ export function ConversationList({
                             )}
                           </>
                         )}
-                        <TagChips tags={conv.tags} max={3} chipClassName="text-[10px] py-0.5" />
+                        {!conv.group && <TagChips tags={conv.tags} max={3} chipClassName="text-[10px] py-0.5" />}
                       </div>
 
                       {/* Horário forçado na ponta inferior direita */}

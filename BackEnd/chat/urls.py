@@ -5,6 +5,7 @@ from chat.controllers.chat_controller import (
     ChatFileDownloadView, ConversationViewSet, MessageFileUploadView, MessageViewSet,
 )
 from chat.controllers.system_config_controller import SystemConfigController
+from chat.controllers.group_controller import WhatsAppGroupSyncController
 
 # Conversas e mensagens são o histórico do atendimento (e da IA): sem PUT/DELETE e sem criar
 # conversa pela API. Conversa nasce no webhook; mudanças passam pelo PATCH (ler, fechar, reabrir)
@@ -50,6 +51,7 @@ urlpatterns = [
     path('conversations/<str:pk>/internal/', ConversationInternalController.as_view(), name='conversation-internal'),
     path('conversations/<str:pk>/notes/', ConversationNoteController.as_view(), name='conversation-notes'),
     path('conversations/<str:pk>/calls/', ConversationCallController.as_view(), name='conversation-calls'),
+    path('groups/sync/', WhatsAppGroupSyncController.as_view(), name='whatsapp-groups-sync'),
     
     path('messages/', message_list, name='message-list'),
     path('messages/files/', MessageFileUploadView.as_view(), name='message-file-upload'),

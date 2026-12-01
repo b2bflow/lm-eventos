@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { InfiniteData, QueryClient, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
-import { normalizeChatMessageContent, parseMediaContent, toChatMessage, type ChatMessage } from "@/lib/chatMessage";
+import { groupSenderName, normalizeChatMessageContent, parseMediaContent, toChatMessage, type ChatMessage } from "@/lib/chatMessage";
 
 export interface Conversa {
   final_customer_status?: string;
@@ -30,6 +30,8 @@ export interface Conversa {
   customer_tags?: string[];
   /** Contato nos Chats internos (fora da lista principal, sem IA). */
   customer_internal_chat?: boolean;
+  /** Grupo do WhatsApp: sempre nos Chats internos; customer_phone é o id do grupo na Z-API. */
+  customer_whatsapp_group?: boolean;
 }
 
 export interface CursorPage<T> {
@@ -109,11 +111,19 @@ export function flattenUnique<T extends { id: string }>(data?: InfiniteData<Curs
 }
 
 function previewFromEvent(event: NewMessageEvent): string {
+  const text = previewText(event);
+  // Grupo: como no WhatsApp, a prévia diz quem mandou ("Carlos: ...").
+  const sender = groupSenderName(event.raw_metadata);
+  return event.direction === "INCOMING" && sender ? `${sender.split(" ")[0]}: ${text}` : text;
+}
+
+function previewText(event: NewMessageEvent): string {
   const parsed = parseMediaContent(event.content, event.message_type, event.media_url);
-  if (parsed.type === "image") return parsed.text ? `[Imagem] ${parsed.text}` : "[Imagem]";
+  const caption = (label: string) => (parsed.text && parsed.text !== label ? `${label} ${parsed.text}` : label);
+  if (parsed.type === "image") return caption("[Imagem]");
   if (parsed.type === "file") return "[Arquivo]";
-  if (parsed.type === "video") return parsed.text ? `[Vídeo] ${parsed.text}` : "[Vídeo]";
-  if (parsed.type === "audio") return `[Áudio] ${parsed.text}`.trim();
+  if (parsed.type === "video") return caption("[Vídeo]");
+  if (parsed.type === "audio") return caption("[Áudio]");
   return normalizeChatMessageContent(event.content);
 }
 

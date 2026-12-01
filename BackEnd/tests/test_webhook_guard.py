@@ -48,15 +48,14 @@ def test_webhook_is_open_when_no_token_configured(published, monkeypatch):
 
 
 @pytest.mark.django_db
-def test_same_text_same_phone_within_window_is_ignored(published):
+def test_same_text_same_phone_within_window_is_flagged_not_dropped(published):
+    """Texto repetido não some mais: segue marcado e o MessageService decide se responde."""
     client = APIClient()
     first = client.post(URL + f"?token={TOKEN}", text_payload(), format="json")
-    second = client.post(URL + f"?token={TOKEN}", text_payload(), format="json")
+    second = client.post(URL + f"?token={TOKEN}", text_payload(text="  OI, quero um orçamento "), format="json")
     other_phone = client.post(URL + f"?token={TOKEN}", text_payload(phone="5562988887777"), format="json")
-    assert first.data["status"] == "received"
-    assert second.data["status"] == "duplicate"
-    assert other_phone.data["status"] == "received"
-    assert published.call_count == 2
+    assert [r.data["status"] for r in (first, second, other_phone)] == ["received"] * 3
+    assert [c.args[1]["repeated"] for c in published.call_args_list] == [False, True, False]
 
 
 @pytest.mark.django_db
