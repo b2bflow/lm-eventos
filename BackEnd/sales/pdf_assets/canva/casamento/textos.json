@@ -1,0 +1,62 @@
+{
+  "pagina2": [
+    {
+      "name": "Texto da missão",
+      "text": "Nossa missão é dar vida ao planejamento do seu casamento, transformando o sonho de um dia perfeito em realidade.\n\nCom atendimento personalizado, queremos que seu casamento seja único e traga as melhores experiências para você e seus convidados.\n\nPara isso, listamos o que será feito nas páginas abaixo.\n\nTudo o que fazemos é impulsionado pela excelência e compromisso de desenvolver os melhores serviços do mercado.\n\nTransformaremos seu casamento em uma experiência inesquecível!",
+      "font": "Montserrat",
+      "size": 25.0,
+      "color": "#FFFFFF",
+      "letter_spacing": 0.0,
+      "x": 154.91,
+      "y": 376.3,
+      "w": 500.15,
+      "h": 692.0,
+      "line_height": 1.38,
+      "wrap": true
+    }
+  ],
+  "pagina5": [
+    {
+      "name": "Telefone",
+      "text": "+55 (62) 9 9971-9013",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.259,
+      "x": 121.99,
+      "y": 795.355,
+      "w": 560.0,
+      "h": 45.74,
+      "line_height": 1.2501,
+      "wrap": false
+    },
+    {
+      "name": "Instagram",
+      "text": "@l.m.eventos",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.262,
+      "x": 121.99,
+      "y": 938.124,
+      "w": 560.0,
+      "h": 45.74,
+      "line_height": 1.2501,
+      "wrap": false
+    },
+    {
+      "name": "Endereço",
+      "text": "Alameda Progresso,\nnº909, Qd.07;LT.45\nSt. Aeroviário Goiânia- Go",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.262,
+      "x": 127.99,
+      "y": 1091.869,
+      "w": 560.0,
+      "h": 132.5,
+      "line_height": 1.2432,
+      "wrap": false
+    }
+  ]
+}

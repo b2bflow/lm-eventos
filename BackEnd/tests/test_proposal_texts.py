@@ -210,3 +210,46 @@ def test_social_mission_is_editable(api_client):
 def test_unknown_proposal(api_client):
     assert api_client.get(f"{PROPOSALS}000000000000000000000000/texts/").status_code == 400
     assert api_client.get(f"{PROPOSALS}xyz/texts/").status_code == 400
+
+
+TEMPLATES = "/api/v1/sales/proposal-templates/"
+
+
+@pytest.mark.django_db
+def test_texts_follow_the_saved_template_of_the_proposal(api_client, proposal):
+    """Com o modelo editado em Configurações: missão editável quando o modelo escreve {missao}, data do rodapé só
+    quando ele usa {data_emissao}; o PDF da proposta sai com o modelo e com os textos editados."""
+    template = api_client.get(f"{TEMPLATES}corporativo/").data["template"]
+    mission = next(p for p in template["pages"] if p["id"] == "missao")
+    mission["elements"].append({"id": "missao-campo", "type": "text", "text": "{missao}", "x": 100, "y": 900,
+                                "w": 600, "h": 300, "size": 20})
+    price = next(p for p in template["pages"] if p["id"] == "orcamento")
+    next(el for el in price["elements"] if el["id"] == "orcamento-condicoes")["text"] = "{condicoes}"
+    assert api_client.put(f"{TEMPLATES}corporativo/", {"template": template}, format="json").status_code == 200
+
+    defaults = api_client.get(texts_url(proposal)).data["defaults"]
+    assert "mission" in defaults and "issued_day" not in defaults
+    header = ["Data do evento: 10/04/2027", "Local: Clube", "Horário: 20h", "Traje: esporte fino"]
+    resp = api_client.put(texts_url(proposal), {"texts": {"mission": ["Missão desta proposta."], "header": header}},
+                          format="json")
+    assert resp.status_code == 200, resp.data
+
+    from sales.services import proposal_service
+    trace: list[str] = []
+    original = proposal_service.render_pdf
+    proposal_service.render_pdf = lambda ctx, template=None, **kw: original(ctx, template, trace=trace, **kw)
+    try:
+        proposal_service.ProposalService().render_pdf(proposal.reload())
+    finally:
+        proposal_service.render_pdf = original
+    assert "Missão desta proposta." in trace and "Traje: esporte fino" in trace
+    assert not any(t.startswith("Data:") for t in trace)  # o modelo tirou a data do rodapé
+
+
+@pytest.mark.django_db
+def test_template_editor_shows_the_edited_blocks_of_a_real_proposal(api_client, proposal):
+    defaults = api_client.get(texts_url(proposal)).data["defaults"]
+    sections = [{**defaults["sections"][0], "title": "Q-30"}, *defaults["sections"][1:]]
+    api_client.put(texts_url(proposal), {"texts": {"sections": sections}}, format="json")
+    sample = api_client.get(f"{TEMPLATES}sample/", {"proposal": str(proposal.id)}).data
+    assert sample["sections"][0]["title"] == "Q-30" and sample["sections"] == sections

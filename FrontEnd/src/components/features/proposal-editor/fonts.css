@@ -1,0 +1,30 @@
+/* Fontes do PDF da proposta (as mesmas de BackEnd/sales/pdf_assets/fonts, licença OFL em /fonts/OFL.txt).
+   Cada peso é uma família própria para o navegador não engrossar a fonte sozinho. */
+@font-face {
+  font-family: "PdfMontserrat";
+  src: url("/fonts/Montserrat-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "PdfMontserratSemiBold";
+  src: url("/fonts/Montserrat-SemiBold.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Contorno ao passar o mouse nas camadas do editor (fino em qualquer zoom) */
+.pdf-editor-stage [data-element-id]:hover {
+  outline: calc(1.5px / var(--zoom, 1)) solid rgba(56, 189, 248, 0.75);
+  outline-offset: 0;
+}
+
+.pdf-text {
+  white-space: pre;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "kern" 0, "liga" 0, "clig" 0;
+}

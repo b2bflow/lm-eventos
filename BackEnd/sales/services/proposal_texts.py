@@ -1,21 +1,24 @@
 """Textos do PDF da proposta editados à mão no funil (popup "Abrir e editar" da aba Propostas).
 
 Tudo o que a plataforma escreve por cima das páginas do Canva pode ser trocado só nesta proposta, sem recalcular
-nem gerar nova versão: capa (nome e data), missão escrita (evento social que não é casamento), cabeçalho da
-página do orçamento, blocos de itens com os títulos (Estrutura, Q30, Incluso...), forma de pagamento, total e
-condições. `Proposal.pdf_texts` guarda só o que ficou diferente do padrão, por campo: o que não foi mexido segue a
-regra de sempre (data de emissão, validade, nome do lead...).
+nem gerar nova versão: capa (nome e data), missão escrita pela plataforma (no modelo padrão, a do evento social
+que não é casamento), cabeçalho da página do orçamento, blocos de itens com os títulos (Estrutura, Q30,
+Incluso...), forma de pagamento, total e condições. `Proposal.pdf_texts` guarda só o que ficou diferente do
+padrão, por campo: o que não foi mexido segue a regra de sempre (data de emissão, validade, nome do lead...).
 
-Os blocos (`sections`) espelham `proposal_pdf._price_sections`: itens, equipe, "Incluso" e "Não está incluso" em
-linha corrida (`inline`) e "Valores". Mude os dois juntos.
+O PDF é desenhado pelo modelo (Configurações > Modelos de proposta): os textos editados trocam os valores dos
+campos que as camadas usam ({nome_capa}, {cabecalho}, {pagamento}... ver proposal_pdf.sync_fields) e os blocos da
+lista de itens (`sections`, como proposal_pdf.item_blocks monta, com "Incluso" e "Não está incluso" em linha
+corrida: `inline`). Missão e data do rodapé só são editáveis quando o modelo da proposta usa {missao} e
+{data_emissao}.
 """
 from datetime import datetime
 
 from crm.repositories.log_service_repository import ServiceLogRepository
 from crm.services.pipeline_service import PermissionDeniedError
+from sales.services.proposal_defaults import default_template
+from sales.services.proposal_pdf import TOKEN_RE, item_blocks, sync_fields, visible
 from users.permissions import has_role
-
-MISSION_PAGE = "pagina2_sem_texto.jpg"  # só essa página de missão tem o texto escrito pela plataforma
 
 # Campo -> rótulo (histórico do lead e mensagens de erro)
 FIELDS = {
@@ -41,19 +44,35 @@ LIST_LIMITS = {"header": (8, 150), "payment": (2, 150), "mission": (8, 500)}  # 
 MAX_SECTIONS, MAX_ITEMS, MAX_TITLE, MAX_ITEM = 20, 80, 60, 300
 
 
-def editable_texts(context: dict) -> dict:
-    """Os textos de um contexto do PDF (build_pdf_context) no formato do editor."""
-    sections = [{"title": b["title"], "items": list(b["items"]), "inline": False} for b in context["blocks"]]
-    for title, items in (("Incluso", context["included"]), ("Não está incluso", context["not_included"])):
-        if items:
-            sections.append({"title": title, "items": list(items), "inline": True})
-    if context.get("price_summary"):
-        sections.append({"title": "Valores", "items": list(context["price_summary"]), "inline": False})
+def _template_uses(template: dict, variant: str | None) -> tuple[set[str], dict | None]:
+    """Campos ({chave}) dos textos que saem nesta variante do modelo e a primeira lista de itens dele."""
+    keys, items = set(), None
+    for page in template.get("pages") or []:
+        if not visible(page, variant):
+            continue
+        for el in page.get("elements") or []:
+            if not visible(el, variant):
+                continue
+            if el.get("type") == "text":
+                keys.update(TOKEN_RE.findall(el.get("text") or ""))
+            elif el.get("type") == "items" and items is None:
+                items = el
+    return keys, items
+
+
+def editable_texts(context: dict, template: dict | None = None) -> dict:
+    """Os textos de um contexto do PDF (build_pdf_context) no formato do editor, como o modelo os escreve
+    (padrão: o do Canva do modelo da proposta)."""
+    template = template or default_template(context.get("model") or "estrutura")
+    keys, items_layer = _template_uses(template, context.get("variant"))
+    fields = context.get("fields") or {}
+    # A data da capa no formato que o modelo usa ("23 DE JULHO" ou "15/AGOSTO/2026")
+    cover_date = "data_capa_completa" if "data_capa_completa" in keys and "data_capa" not in keys else "data_capa"
     texts = {
         "cover_name": context.get("cover_name") or "",
-        "cover_date": context.get("cover_date") or "",
+        "cover_date": fields.get(cover_date) or context.get("cover_date") or "",
         "header": list(context["header"]),
-        "sections": sections,
+        "sections": item_blocks(items_layer or {}, context),
         "payment": list(context["payment"]),
         "total_label": context["total_label"],
         "total": context["total"],
@@ -61,19 +80,20 @@ def editable_texts(context: dict) -> dict:
         "validity": context.get("validity") or "",
         "cancellation": context.get("cancellation") or "",
     }
-    if context.get("mission_page") == MISSION_PAGE:
+    if "missao" in keys:  # missão escrita pela plataforma (no padrão, só a do evento social que não é casamento)
         texts["mission"] = list(context["mission"])
-    if context.get("model") == "corporativo":  # só o modelo corporativo tem "Data: ..." no rodapé
+    if "data_emissao" in keys:  # "Data: ..." no rodapé (no padrão, só o corporativo)
         texts["issued_day"] = context.get("issued_day") or ""
     return texts
 
 
 def apply_texts(context: dict, texts: dict | None) -> dict:
-    """Contexto do PDF com os textos editados no lugar dos da regra (campo a campo)."""
+    """Contexto do PDF com os textos editados no lugar dos da regra (campo a campo): os campos do modelo e os
+    blocos da lista de itens passam a usar os editados."""
     if not texts:
         return context
-    context = dict(context)
-    for key in ("cover_date", "total_label", "total", "issued_day"):
+    context = {**context, "fields": dict(context.get("fields") or {})}
+    for key in ("total_label", "total", "issued_day"):
         if key in texts:
             context[key] = texts[key]
     if "cover_name" in texts:
@@ -81,18 +101,17 @@ def apply_texts(context: dict, texts: dict | None) -> dict:
     for key in ("invoice_note", "validity", "cancellation"):
         if key in texts:
             context[key] = texts[key] or None  # vazio tira a linha
-    for key in ("header", "payment"):
+    for key in ("header", "payment", "mission"):
         if key in texts:
             context[key] = list(texts[key])
-    if "mission" in texts and context.get("mission_page") == MISSION_PAGE:
-        context["mission"] = list(texts["mission"])
     if "sections" in texts:
         # Os blocos já vêm prontos: incluso, não incluso e valores ficam dentro deles
-        context["blocks"] = [
-            {"title": s["title"], "items": [" · ".join(s["items"])] if s.get("inline") and s["items"] else list(s["items"])}
-            for s in texts["sections"]
-        ]
-        context["included"], context["not_included"], context["price_summary"] = [], [], []
+        context["sections"] = [{"title": s["title"], "items": list(s["items"]), "inline": bool(s.get("inline"))}
+                               for s in texts["sections"]]
+    sync_fields(context)
+    if "cover_date" in texts:  # vale para a data da capa nos dois formatos
+        context["cover_date"] = texts["cover_date"]
+        context["fields"]["data_capa"] = context["fields"]["data_capa_completa"] = texts["cover_date"]
     return context
 
 
@@ -163,9 +182,14 @@ class ProposalTextsService:
         from sales.services.proposal_service import ProposalService
         self.proposals = proposals or ProposalService()
 
-    def _state(self, proposal, user) -> dict:
+    def _defaults(self, proposal) -> tuple[dict, dict]:
+        """Contexto do PDF sem os textos editados e os textos padrão, como o modelo da proposta os escreve."""
+        from sales.services.proposal_templates import template_for_mode
         context = self.proposals.pdf_context(proposal, texts={})
-        defaults = editable_texts(context)
+        return context, editable_texts(context, template_for_mode(proposal.mode))
+
+    def _state(self, proposal, user) -> dict:
+        context, defaults = self._defaults(proposal)
         edited = {k: v for k, v in (proposal.pdf_texts or {}).items() if k in defaults}
         return {
             "proposal_id": str(proposal.id), "version": proposal.version, "mode": proposal.mode,
@@ -182,7 +206,7 @@ class ProposalTextsService:
     def save(self, proposal_id: str, raw, user=None) -> dict:
         from sales.services.proposal_service import _operator, _proposal
         proposal = _proposal(proposal_id)
-        defaults = editable_texts(self.proposals.pdf_context(proposal, texts={}))
+        _, defaults = self._defaults(proposal)
         texts = clean_texts(raw, defaults)
         before = dict(proposal.pdf_texts or {})
         # O valor total escrito no PDF é preço: só admin troca (a SDR não dá desconto sem a Erica)
@@ -202,10 +226,10 @@ class ProposalTextsService:
         return self._state(proposal, user)
 
     def preview(self, proposal_id: str, raw, user=None) -> tuple[bytes, str]:
-        """PDF com os textos do editor, sem gravar."""
-        from sales.services.proposal_pdf import file_name, render_pdf
+        """PDF com os textos do editor, sem gravar (desenhado com o modelo da proposta, como o de verdade)."""
+        from sales.services.proposal_pdf import file_name
         from sales.services.proposal_service import _proposal
         proposal = _proposal(proposal_id)
-        defaults = editable_texts(self.proposals.pdf_context(proposal, texts={}))
+        _, defaults = self._defaults(proposal)
         context = self.proposals.pdf_context(proposal, texts=clean_texts(raw, defaults))
-        return render_pdf(context), file_name(context)
+        return self.proposals.draw(proposal, context), file_name(context)

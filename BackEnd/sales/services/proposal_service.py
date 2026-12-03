@@ -417,7 +417,8 @@ class ProposalService:
 
     def pdf_context(self, proposal: Proposal, valid_until: datetime | None = None,
                     issued_at: datetime | None = None, texts: dict | None = None) -> dict:
-        """Contexto do PDF com os textos editados no funil (`texts` troca os gravados; {} = só a regra)."""
+        """Contexto do PDF com os textos editados no funil (`texts` troca os gravados; {} = só a regra). O editor
+        de modelos também usa, para mostrar uma proposta de verdade."""
         cfg = LmSettings.get()
         # Emissão = envio (proposta enviada mostra a data em que o cliente recebeu); rascunho, hoje
         issued_at = issued_at or proposal.sent_at or datetime.utcnow()
@@ -428,10 +429,16 @@ class ProposalService:
                                     issued_at=to_local(issued_at).replace(tzinfo=None))
         return apply_texts(context, proposal.pdf_texts if texts is None else texts)
 
+    @staticmethod
+    def draw(proposal: Proposal, context: dict) -> bytes:
+        """O PDF desenhado com o modelo que o modo da proposta usa (Configurações > Modelos de proposta)."""
+        from sales.services.proposal_templates import asset_path, template_for_mode
+        return render_pdf(context, template_for_mode(proposal.mode), open_asset=asset_path)
+
     def render_pdf(self, proposal: Proposal, valid_until: datetime | None = None,
                    issued_at: datetime | None = None) -> tuple[bytes, str]:
         context = self.pdf_context(proposal, valid_until=valid_until, issued_at=issued_at)
-        return render_pdf(context), pdf_file_name(context)
+        return self.draw(proposal, context), pdf_file_name(context)
 
     def pdf(self, proposal_id: str) -> tuple[bytes, str]:
         return self.render_pdf(_proposal(proposal_id))
@@ -444,7 +451,7 @@ class ProposalService:
         now = now or datetime.utcnow()
         valid_until = now + timedelta(days=LmSettings.get().proposal_validity_days)
         context = self.pdf_context(proposal, valid_until=valid_until, issued_at=now)
-        content, name = render_pdf(context), pdf_file_name(context)
+        content, name = self.draw(proposal, context), pdf_file_name(context)
         caption = (f"Proposta comercial LM Eventos: {context['total']}. "  # o total escrito no PDF (pode ser editado)
                    f"Válida até {to_local(valid_until).strftime('%d/%m/%Y')}.")  # mesmo dia do PDF
         try:

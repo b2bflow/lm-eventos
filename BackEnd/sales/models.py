@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from mongoengine import (
-    BooleanField, DateTimeField, DictField, Document, FloatField, IntField, ListField, ReferenceField, StringField,
+    BooleanField, DateTimeField, DictField, Document, FileField, FloatField, IntField, ListField, ReferenceField,
+    StringField,
 )
 
 from crm.models.custumer_model import Customer
@@ -87,3 +88,52 @@ class Proposal(Document):
             "edited_texts": sorted(self.pdf_texts or {}),
             "created_at": iso(self.created_at), "updated_at": iso(self.updated_at),
         }
+
+
+class ProposalTemplate(Document):
+    """Modelo do PDF da proposta editado em Configurações > Modelos de proposta (formato em
+    sales/services/proposal_defaults.py). Os três do Canva (estrutura, corporativo, casamento) só são gravados
+    quando alguém os edita; sem documento vale o padrão. Os criados pela LM têm chave "m-<id>"."""
+
+    meta = {'collection': 'proposal_templates', 'strict': False}
+
+    key = StringField(required=True, unique=True)
+    name = StringField(required=True)
+    width = FloatField(default=810)
+    height = FloatField(default=1440)
+    pages = ListField(DictField())
+    created_at = DateTimeField(default=datetime.utcnow)
+    updated_at = DateTimeField(default=datetime.utcnow)
+    updated_by = StringField(null=True)
+
+
+class ProposalTemplateVersion(Document):
+    """Versão anterior de um modelo (cada gravação, restauração do padrão ou volta guarda a que saiu)."""
+
+    meta = {'collection': 'proposal_template_versions', 'strict': False, 'indexes': [('key', '-saved_at')]}
+
+    key = StringField(required=True)
+    name = StringField()
+    width = FloatField(default=810)
+    height = FloatField(default=1440)
+    pages = ListField(DictField())
+    edited_at = DateTimeField(null=True)  # quando esta versão tinha sido gravada
+    edited_by = StringField(null=True)
+    saved_at = DateTimeField(default=datetime.utcnow)  # quando deixou de valer
+    saved_by = StringField(null=True)
+    reason = StringField(default="")
+
+
+class ProposalAsset(Document):
+    """Imagem enviada no editor de modelos (GridFS). O PDF lê pelo id; o painel mostra por link assinado."""
+
+    meta = {'collection': 'proposal_assets', 'strict': False, 'indexes': ['-created_at']}
+
+    data = FileField(collection_name="proposal_assets_fs")
+    file_name = StringField(default="imagem")
+    content_type = StringField(default="image/jpeg")
+    width = IntField(default=0)
+    height = IntField(default=0)
+    size = IntField(default=0)
+    created_at = DateTimeField(default=datetime.utcnow)
+    created_by = StringField(null=True)

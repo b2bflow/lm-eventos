@@ -6,7 +6,8 @@ import pytest
 
 from crm.models.custumer_model import Customer
 from sales.models import Proposal
-from sales.services.proposal_pdf import LAYOUTS, _header_rows, build_pdf_context, render_pdf
+from sales.services.proposal_defaults import LAYOUTS, default_template
+from sales.services.proposal_pdf import build_pdf_context, layout_text, render_pdf
 
 PROPOSALS = "/api/v1/sales/proposals/"
 PORTA_ITEMS = [{"code": "q30_torre_5m", "name": "Torre Q30 5 m", "block": "estrutura", "qty": 4, "unit": "peça"}]
@@ -44,9 +45,12 @@ def test_without_calculator_values_the_lead_venue_and_ai_time_are_used():
 
 def test_four_header_lines_fit_above_the_logo():
     spec = LAYOUTS["estrutura"]["header"]
-    three = _header_rows(3, spec)
-    assert three == [(spec["base"] + i * spec["step"], spec["size"]) for i in range(3)]  # 3 linhas: como no Canva
-    four = _header_rows(4, spec)
+    price_page = next(p for p in default_template("estrutura")["pages"] if p["id"] == "orcamento")
+    header = next(el for el in price_page["elements"] if el["id"] == "orcamento-cabecalho")
+    three = [(line["base"], line["size"]) for line in layout_text(header, "Um\nDois\nTrês")]
+    for (base, size), i in zip(three, range(3)):  # 3 linhas: como no Canva
+        assert base == pytest.approx(spec["base"] + i * spec["step"]) and size == spec["size"]
+    four = [(line["base"], line["size"]) for line in layout_text(header, "Um\nDois\nTrês\nQuatro")]
     # A última fica onde ficava a 3ª (logo abaixo vem o logo) e a primeira não sai do alto da página
     assert four[-1][0] == pytest.approx(three[-1][0])
     first_base, size = four[0]

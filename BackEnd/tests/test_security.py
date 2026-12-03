@@ -87,6 +87,10 @@ def test_public_routes_refuse_without_their_own_credential():
     assert client.get(f"/api/v1/chat/files/{FAKE_ID}/").status_code == 404
     assert client.get(f"/api/v1/chat/files/{FAKE_ID}/a.pdf?t=forjado").status_code == 404
     assert client.get("/api/v1/agenda/google/callback/?state=forjado&code=x").status_code == 400
+    # Imagem do modelo do PDF: só com o link assinado; listar e enviar exigem admin
+    assert client.get("/api/v1/sales/proposal-assets/?ref=canva/corporativo/pagina1.jpg&t=forjado").status_code == 401
+    assert client.get("/api/v1/sales/proposal-assets/").status_code == 403
+    assert client.post("/api/v1/sales/proposal-assets/", {}).status_code == 401
     assert client.post("/api/v1/users/token/", {"username": "erica", "password": "errada"}, format="json").status_code == 401
 
 

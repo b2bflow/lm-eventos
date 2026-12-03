@@ -26,7 +26,7 @@ def pdf(inputs: dict, celebration_type: str | None = None) -> dict:
 def test_wedding_follows_the_calculator_tab(inputs, celebration_type, expected):
     ctx = pdf(inputs, celebration_type)
     assert is_wedding("social", inputs, celebration_type) is expected
-    assert (ctx["mission_page"] == "pagina2.jpg") is expected
+    assert (ctx["variant"] == "casamento") is expected
     assert ("seu casamento" in ctx["mission"][0]) is expected
     assert ctx["title"] == ("Casamento" if expected else "Evento social")
 
@@ -45,7 +45,7 @@ def test_wedding_proposal_fills_the_lead_celebration_type(api_client):
     assert Customer.objects.get(id=customer.id).celebration_type == "Casamento"
     assert Quote.objects.get(id=quote.id).celebration_type == "Casamento"
     proposal = Proposal.objects.get(id=saved.data["id"])
-    assert build_pdf_context(proposal.to_dict(), proposal.customer.to_dict(), {})["mission_page"] == "pagina2.jpg"
+    assert build_pdf_context(proposal.to_dict(), proposal.customer.to_dict(), {})["variant"] == "casamento"
     assert api_client.get(f"{PROPOSALS}{saved.data['id']}/pdf/").status_code == 200
     contact = api_client.get(f"/api/v1/crm/contacts/{customer.id}/").data
     assert [p["wedding"] for lead in contact["leads"] for p in lead["proposals"]] == [True]
