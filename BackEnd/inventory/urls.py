@@ -2,12 +2,13 @@ from django.urls import path
 
 from inventory.controllers import (
     AvailabilityController, InventoryItemAdjustController, InventoryItemDetailController, InventoryItemsController,
-    InventoryObservationsController, KitDetailController, KitReserveController, KitsController, MovementsController,
-    ReservationDetailController, ReservationsController,
+    InventoryLinesController, InventoryObservationsController, KitDetailController, KitReserveController,
+    KitsController, MovementsController, ReservationDetailController, ReservationsController,
 )
 
 urlpatterns = [
     path('items/', InventoryItemsController.as_view(), name='inventory-items'),
+    path('lines/', InventoryLinesController.as_view(), name='inventory-lines'),
     path('items/<str:item_id>/', InventoryItemDetailController.as_view(), name='inventory-item'),
     path('items/<str:item_id>/adjust/', InventoryItemAdjustController.as_view(), name='inventory-item-adjust'),
     path('items/<str:item_id>/observations/', InventoryObservationsController.as_view(),

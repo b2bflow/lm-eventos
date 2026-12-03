@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import api from "@/services/api";
-import { BILLING_UNITS, INVENTORY_LINES } from "./constants";
+import { BILLING_UNITS } from "./constants";
+import { LineSelect } from "./LineSelect";
 
 const empty = (line?: string) => ({
   name: "", line: line || "Acessórios", billing_unit: "unidade", qty: "", owned: true, price: "",
@@ -62,10 +63,7 @@ export function NewInventoryItemDialog({ open, onOpenChange, defaultLine, onCrea
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">Linha</Label>
-              <Select value={form.line} onValueChange={(line) => setForm({ ...form, line })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{INVENTORY_LINES.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
-              </Select>
+              <LineSelect value={form.line} onChange={(line) => setForm({ ...form, line })} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Cobrança por</Label>

@@ -8,7 +8,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from inventory.models import BILLING_UNITS, LINES, InventoryItem, InventoryKit, InventoryMovement, InventoryReservation
+from inventory.lines import available_lines, resolve_line
+from inventory.models import BILLING_UNITS, InventoryItem, InventoryKit, InventoryMovement, InventoryReservation
 from inventory.services.inventory_service import InventoryService
 from sales.services.pricing_service import set_item_price
 from users.permissions import PORTA, has_role
@@ -110,13 +111,17 @@ class InventoryItemsController(APIView):
         if not isinstance(data.get("code", ""), (str, type(None))) or not isinstance(data.get("name"), str) \
                 or _invalid_text(data):
             return Response({"detail": "Informe código e nome em texto."}, status=status.HTTP_400_BAD_REQUEST)
-        if not data["name"].strip() or data.get("line") not in LINES:
+        if not data["name"].strip():
             return Response({"detail": "Informe nome e linha válidos."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            line = resolve_line(data.get("line"))
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         qty = data.get("qty_total")
         if qty is not None and (isinstance(qty, bool) or not isinstance(qty, int) or qty < 0):
             return Response({"detail": "Quantidade total deve ser um número inteiro maior ou igual a zero."},
                             status=status.HTTP_400_BAD_REQUEST)
-        code = (data.get("code") or "").strip() or _new_code(data["name"], data["line"])
+        code = (data.get("code") or "").strip() or _new_code(data["name"], line)
         if InventoryItem.objects(code=code).first():
             return Response({"detail": "Já existe um item com esse código."}, status=status.HTTP_400_BAD_REQUEST)
         if data.get("billing_unit") and data["billing_unit"] not in BILLING_UNITS:
@@ -130,7 +135,7 @@ class InventoryItemsController(APIView):
             except ValueError as e:
                 return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         fields = {k: data[k] for k in EDITABLE if k in data}
-        fields["name"] = data["name"].strip()
+        fields["name"], fields["line"] = data["name"].strip(), line
         try:
             item = InventoryItem(code=code, approximate_count=False, counted_at=datetime.utcnow(), **fields).save()
         except Exception as e:
@@ -138,6 +143,15 @@ class InventoryItemsController(APIView):
         if price is not None:
             set_item_price(item.code, price)
         return Response(item.to_dict(), status=status.HTTP_201_CREATED)
+
+
+class InventoryLinesController(APIView):
+    """GET /inventory/lines/: linhas fixas e as criadas pela equipe (com item ou kit ativo). Linha nova
+    nasce junto com o item/kit, pelo campo `line` do POST/PATCH."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(available_lines())
 
 
 class InventoryItemDetailController(APIView):
@@ -171,14 +185,19 @@ class InventoryItemDetailController(APIView):
             return Response({"detail": "Nome, tamanho e textos devem ser texto."}, status=status.HTTP_400_BAD_REQUEST)
         if request.data.get("active") is False and (blocked := _in_kits(item)):
             return blocked
+        data = {k: request.data[k] for k in EDITABLE if k in request.data}
+        if "line" in data:
+            try:
+                data["line"] = resolve_line(data["line"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         qty = request.data.get("qty_total")
         if qty is not None and (isinstance(qty, bool) or not isinstance(qty, (int, float)) or qty < 0):
             return Response({"detail": "Quantidade total deve ser um número maior ou igual a zero."},
                             status=status.HTTP_400_BAD_REQUEST)
         previous_qty = item.qty_total
-        for key in EDITABLE:
-            if key in request.data:
-                setattr(item, key, request.data[key])
+        for key, value in data.items():
+            setattr(item, key, value)
         if "qty_total" in request.data:
             item.counted_at = datetime.utcnow()
             item.approximate_count = False

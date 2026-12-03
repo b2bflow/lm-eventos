@@ -14,8 +14,9 @@ import unicodedata
 
 from bson import ObjectId
 
+from inventory.lines import resolve_line
 from inventory.models import (
-    ACTIVE_RESERVATION_STATUSES, LINES, InventoryItem, InventoryKit, InventoryMovement, InventoryObservation,
+    ACTIVE_RESERVATION_STATUSES, InventoryItem, InventoryKit, InventoryMovement, InventoryObservation,
     InventoryReservation, KitPiece,
 )
 
@@ -368,9 +369,7 @@ class InventoryService:
                     raise ValueError(f"Já existe um kit chamado {duplicate.name}.")
                 kit.name = name[:120]
             if "line" in data or kit.id is None:
-                if data.get("line") not in LINES:
-                    raise ValueError("Informe uma linha válida.")
-                kit.line = data["line"]
+                kit.line = resolve_line(data.get("line"))
         if "pieces" in data:
             kit.pieces = self._kit_pieces(data["pieces"], builtin)
         if "description" in data:

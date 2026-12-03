@@ -20,9 +20,8 @@ import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { isAdminUser, useCurrentUser } from "@/hooks/useFunnel";
 import { useLmSettings } from "@/hooks/useLmSettings";
-import { useInventory, useKits, type InventoryKit, type InventoryRow } from "@/hooks/useSales";
+import { useInventory, useInventoryLines, useKits, type InventoryKit, type InventoryRow } from "@/hooks/useSales";
 import { InventoryItemDialog } from "@/components/domain/inventory/InventoryItemDialog";
-import { INVENTORY_LINES } from "@/components/domain/inventory/constants";
 import { NewInventoryItemDialog } from "@/components/domain/inventory/NewInventoryItemDialog";
 import { KitDialog } from "@/components/domain/inventory/KitDialog";
 
@@ -239,6 +238,7 @@ export default function Estoque() {
   const canEdit = isAdmin || me?.role === "porta";
   // Busca sempre todas as linhas: os contadores das abas e dos alertas saem da mesma lista.
   const { data: rows = [], isLoading } = useInventory(undefined, start, end || start, canEdit && showRemoved);
+  const { data: knownLines = [] } = useInventoryLines();
   const { data: allKits = [], isLoading: kitsLoading } = useKits(start, end || start, canEdit && showRemoved);
   const kits = useMemo(
     () => allKits.filter((k) => !searching || terms.every((t) => normalize(`${k.name} ${k.code} ${kitPieces(k)}`).includes(t))),
@@ -262,8 +262,13 @@ export default function Estoque() {
     byStatus.forEach((r) => { counts[r.line] = (counts[r.line] || 0) + 1; });
     return counts;
   }, [byStatus]);
+  // Linhas fixas + as criadas pela equipe; item removido pode estar numa linha que saiu da lista
+  const lines = useMemo(
+    () => [...knownLines, ...Array.from(new Set(rows.map((r) => r.line))).filter((l) => !knownLines.includes(l)).sort()],
+    [knownLines, rows],
+  );
   const visible = line ? byStatus.filter((r) => r.line === line) : byStatus;
-  const groups = INVENTORY_LINES.map((l) => ({ line: l, rows: visible.filter((r) => r.line === l) })).filter((g) => g.rows.length);
+  const groups = lines.map((l) => ({ line: l, rows: visible.filter((r) => r.line === l) })).filter((g) => g.rows.length);
   const grouped = !line;
   const filtered = searching || !!status || !!line;
   const colSpan = reservationsOn ? 6 : 5;
@@ -381,7 +386,7 @@ export default function Estoque() {
                 {kitsShort > 0 && <span className="w-1.5 h-1.5 rounded-full bg-rose-500" title={`${kitsShort} kit(s) sem peça suficiente no período`} />}
               </button>
               <span className="mx-1 h-5 w-px bg-border shrink-0" aria-hidden />
-              {[null, ...INVENTORY_LINES].map((l) => {
+              {[null, ...lines].map((l) => {
                 const count = l ? lineCounts[l] || 0 : byStatus.length;
                 const selected = view === "itens" && line === l;
                 return (

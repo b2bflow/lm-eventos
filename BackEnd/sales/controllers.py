@@ -7,7 +7,8 @@ from rest_framework.views import APIView
 
 from crm.models.lm_settings_model import LmSettings
 from crm.services.pipeline_service import PermissionDeniedError
-from sales.catalog import CATALOG, LINES, OPERATIONAL_COSTS, SOCIAL_BASIC_PACKAGE
+from inventory.lines import available_lines
+from sales.catalog import CATALOG, OPERATIONAL_COSTS, SOCIAL_BASIC_PACKAGE
 from sales.services.pricing_service import effective_price_table, price_settings, update_price_settings
 from sales.services.proposal_service import ProposalService, valid_pdf_token
 from sales.services.quote_calculator import unit_price
@@ -47,7 +48,7 @@ class CatalogController(APIView):
             price = unit_price(item["code"], table)
             items.append({**item, "sale_price": float(price) if price is not None else None})
         return Response({
-            "lines": LINES,
+            "lines": available_lines(),
             "items": items,
             "operational_costs": [
                 {"code": k, "label": v["label"], "price": table["operational_costs"].get(k, v["price"])}

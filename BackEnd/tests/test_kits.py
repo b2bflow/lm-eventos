@@ -57,7 +57,7 @@ def test_create_kit_validates_and_only_admin_sets_price(api_client, porta_api, s
         {"name": "Sem item", "line": "Som", "pieces": [{"code": "nao_existe", "qty": 1}]},
         {"name": "Kit de kit", "line": "Som", "pieces": [{"code": "som_ate_150", "qty": 1}]},
         {"name": "Meia caixa", "line": "Som", "pieces": [{"code": "som_caixa_ativa", "qty": 0.5}]},
-        {"name": "Linha", "line": "Cozinha", "pieces": [{"code": "som_caixa_ativa", "qty": 1}]},
+        {"name": "Sem linha", "line": "  ", "pieces": [{"code": "som_caixa_ativa", "qty": 1}]},
     ]
     for body in bad:
         assert porta_api.post(KITS, body, format="json").status_code == 400, body

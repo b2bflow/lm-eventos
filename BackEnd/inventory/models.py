@@ -8,6 +8,7 @@ from mongoengine import (
 
 from crm.models.custumer_model import Customer
 
+# Linhas fixas; a equipe cria outras pelo dropdown de linha (inventory/lines.py)
 LINES = ("Q30", "Q15", "Som", "Iluminação", "Vídeo", "Palco e praticáveis", "Acessórios")
 BILLING_UNITS = ("metro", "unidade", "m²", "placa", "sistema", "par", "conjunto", "cachê")
 RESERVATION_STATUSES = ("reservado", "retirado", "devolvido", "cancelado")
@@ -38,7 +39,7 @@ class InventoryItem(Document):
     meta = {'collection': 'inventory_items', 'strict': False, 'indexes': ['code', 'line', 'active']}
 
     code = StringField(required=True, unique=True)
-    line = StringField(choices=LINES, required=True)
+    line = StringField(required=True)  # LINES ou linha criada na tela (inventory.lines)
     name = StringField(required=True)
     size = StringField(null=True)
     billing_unit = StringField(choices=BILLING_UNITS, default='unidade')
@@ -84,7 +85,7 @@ class InventoryKit(Document):
 
     code = StringField(required=True, unique=True)
     name = StringField(required=True)
-    line = StringField(choices=LINES, required=True)
+    line = StringField(required=True)  # LINES ou linha criada na tela (inventory.lines)
     description = StringField(null=True)
     pieces = EmbeddedDocumentListField(KitPiece, default=list)
     show_pieces = BooleanField(default=True)  # False = o PDF mostra o nome do kit

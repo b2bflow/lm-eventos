@@ -13,7 +13,8 @@ import api from "@/services/api";
 import { cn } from "@/lib/utils";
 import { formatBRL, formatDateTime, formatDay } from "@/lib/format";
 import { useInventoryItem, type InventoryItemDetail, type InventoryReservation } from "@/hooks/useSales";
-import { BILLING_UNITS, INVENTORY_LINES } from "./constants";
+import { BILLING_UNITS } from "./constants";
+import { LineSelect } from "./LineSelect";
 
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -90,10 +91,7 @@ function DetailsSection({ item, canEdit, onSaved }: { item: InventoryItemDetail;
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label className="text-xs">Linha</Label>
-            <Select value={form.line} onValueChange={(line) => setForm({ ...form, line })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{INVENTORY_LINES.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
-            </Select>
+            <LineSelect value={form.line} onChange={(line) => setForm({ ...form, line })} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Cobrança por</Label>

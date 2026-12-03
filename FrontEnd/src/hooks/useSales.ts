@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/services/api";
+import { INVENTORY_LINES } from "@/components/domain/inventory/constants";
 import type { LockReason, Proposal, ProposalLine } from "@/hooks/useFunnel";
 
 export interface CatalogItem {
@@ -271,6 +272,17 @@ export function useInventory(line: string | undefined, start: string, end: strin
       return (await api.get<InventoryRow[]>("/inventory/items/", { params })).data;
     },
     enabled: !!start,
+  });
+}
+
+/** Linhas do estoque: as fixas e as criadas pela equipe (pelo dropdown de linha do item/kit). Fica sob a
+ * chave "inventory" para atualizar junto quando um item é criado, editado ou removido. */
+export function useInventoryLines() {
+  return useQuery({
+    queryKey: ["inventory", "lines"],
+    queryFn: async () => (await api.get<string[]>("/inventory/lines/")).data,
+    placeholderData: INVENTORY_LINES,
+    staleTime: 60_000,
   });
 }
 

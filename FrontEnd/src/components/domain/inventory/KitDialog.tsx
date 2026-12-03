@@ -10,12 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import api from "@/services/api";
 import { cn } from "@/lib/utils";
 import { formatBRL, formatDay } from "@/lib/format";
 import { useInventory, useKit, type InventoryKitDetail, type InventoryRow } from "@/hooks/useSales";
-import { INVENTORY_LINES } from "./constants";
+import { LineSelect } from "./LineSelect";
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -340,10 +339,7 @@ export function KitDialog({ kitId, creating, onClose, onCreated, start, end, can
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Linha</Label>
-                  <Select value={form.line} disabled={!editable || builtin} onValueChange={(line) => setForm({ ...form, line })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{INVENTORY_LINES.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <LineSelect value={form.line} disabled={!editable || builtin} onChange={(line) => setForm({ ...form, line })} />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Preço de venda (R$ por kit)</Label>
