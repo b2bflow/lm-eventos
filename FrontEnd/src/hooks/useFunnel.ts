@@ -215,6 +215,8 @@ export interface Proposal {
   valid_until: string | null;
   sent_at: string | null;
   created_at: string;
+  /** Campos do PDF com texto editado em "Abrir e editar" (backend: sales/services/proposal_texts.py). */
+  edited_texts?: string[];
 }
 
 const cleanFilters = (filters: FunnelFilters) => {

@@ -59,6 +59,8 @@ class Proposal(Document):
     sent_at = DateTimeField(null=True)
     accepted_at = DateTimeField(null=True)
     approval = DictField()  # {requested_at, decided_at, decided_by, decision, note}
+    # Textos do PDF editados à mão no funil, só os que diferem da regra (ver sales/services/proposal_texts.py)
+    pdf_texts = DictField()
     created_at = DateTimeField(default=datetime.utcnow)
     updated_at = DateTimeField(default=datetime.utcnow)
 
@@ -82,5 +84,6 @@ class Proposal(Document):
             "period_start": iso(self.period_start), "period_end": iso(self.period_end),
             "valid_until": iso(self.valid_until), "pdf_url": self.pdf_url, "sent_at": iso(self.sent_at),
             "accepted_at": iso(self.accepted_at), "approval": approval,
+            "edited_texts": sorted(self.pdf_texts or {}),
             "created_at": iso(self.created_at), "updated_at": iso(self.updated_at),
         }

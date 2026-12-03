@@ -36,6 +36,7 @@ import { AttachmentView } from "@/components/domain/funnel/AttachmentView";
 import {
   ArchiveDialog, CallDialog, DeleteProposalDialog, LostReasonDialog, RemoveFromFunnelDialog,
 } from "@/components/domain/funnel/LeadDialogs";
+import { ProposalTextsDialog } from "@/components/domain/funnel/ProposalTextsDialog";
 
 // Campos da qualificação já exibidos pelos campos do CRM (espelhados no backend)
 const MIRRORED_FIELDS = new Set(["nome", "email", "empresa", "cargo", "local", "data_evento", "publico"]);
@@ -280,6 +281,7 @@ function ProposalsTab({ lead }: { lead: FunnelLead }) {
   const actions = useLeadActions(lead.id);
   const isAdmin = isAdminUser(me);
   const [toDelete, setToDelete] = useState<Proposal | null>(null);
+  const [toEdit, setToEdit] = useState<Proposal | null>(null);
   // Excluir a versão atual devolve a anterior (se estava substituída), como o backend faz
   const restoresVersion = (() => {
     if (!toDelete || toDelete.status === "substituida") return null;
@@ -304,6 +306,7 @@ function ProposalsTab({ lead }: { lead: FunnelLead }) {
                 <Badge variant={p.status === "aguardando_aprovacao" ? "destructive" : "secondary"}>{p.status_label}</Badge>
                 <span>Criada em {formatDateTime(p.created_at)}</span>
                 {p.valid_until && <span>· Válida até {formatDateTime(p.valid_until)}</span>}
+                {!!p.edited_texts?.length && <Badge variant="outline" title="Textos do PDF alterados em Abrir e editar">Textos editados</Badge>}
               </div>
               {p.lock_reasons.length > 0 && (
                 <ul className="text-xs text-rose-600 list-disc pl-4">
@@ -311,7 +314,12 @@ function ProposalsTab({ lead }: { lead: FunnelLead }) {
                 </ul>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="ghost" onClick={() => navigate(`/calculadora?lead=${lead.id}&proposal=${p.id}`)}>
+                {/* Textos do PDF na própria proposta (sem recalcular); a calculadora gera uma nova versão */}
+                <Button size="sm" variant="outline" onClick={() => setToEdit(p)}>
+                  <Pencil className="w-4 h-4 mr-1" /> Abrir e editar
+                </Button>
+                <Button size="sm" variant="ghost" title="Recalcula e salva como nova versão"
+                  onClick={() => navigate(`/calculadora?lead=${lead.id}&proposal=${p.id}`)}>
                   <Calculator className="w-4 h-4 mr-1" /> Abrir na calculadora
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => openProposalPdf(p.id).catch(() => toast.error("Não foi possível gerar o PDF."))}>
@@ -358,6 +366,7 @@ function ProposalsTab({ lead }: { lead: FunnelLead }) {
       <DeleteProposalDialog proposal={toDelete} restoresVersion={restoresVersion} pending={actions.isPending}
         onClose={() => setToDelete(null)}
         onConfirm={() => toDelete && actions.deleteProposal(toDelete.id).then(() => setToDelete(null)).catch(() => undefined)} />
+      <ProposalTextsDialog proposal={toEdit} leadId={lead.id} onClose={() => setToEdit(null)} />
     </Card>
   );
 }

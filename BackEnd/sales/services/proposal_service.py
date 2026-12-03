@@ -21,6 +21,7 @@ from sales.formatting import format_brl, valid_clock
 from sales.models import STATUS_LABELS, Proposal
 from sales.services.pricing_service import calc_config, effective_price_table
 from sales.services.proposal_pdf import VENUE_MAX, build_pdf_context, file_name as pdf_file_name, render_pdf
+from sales.services.proposal_texts import apply_texts, carry_over
 from sales.services.quote_calculator import (
     CorporateInput, QuoteResult, SingleProductInput, SocialInput, apply_final_total, calculate_corporativo,
     calculate_porta, calculate_produto_unico, calculate_social, event_guests, rental_periods, sound_system_for,
@@ -285,6 +286,8 @@ class ProposalService:
             warnings=data["warnings"], requires_technical_visit=data["requires_technical_visit"],
             requires_meeting=data["requires_meeting"],
             period_start=start, period_end=end,
+            # Textos editados no PDF que não dependem do cálculo (capa, pagamento...) seguem na nova versão
+            pdf_texts=carry_over(previous.pdf_texts) if replaces else {},
         ).save()
         ServiceLogRepository.create_log(
             customer=customer, operator_id=_operator(user), action_type="LEAD_UPDATED",
@@ -412,8 +415,9 @@ class ProposalService:
         proposal = {**data, "mode": mode, "inputs": inputs, "costs": data["operational"], "period_start": start}
         return build_pdf_context(proposal, customer.to_dict() if customer else {}, LmSettings.get().to_dict())["pdf_lines"]
 
-    def render_pdf(self, proposal: Proposal, valid_until: datetime | None = None,
-                   issued_at: datetime | None = None) -> tuple[bytes, str]:
+    def pdf_context(self, proposal: Proposal, valid_until: datetime | None = None,
+                    issued_at: datetime | None = None, texts: dict | None = None) -> dict:
+        """Contexto do PDF com os textos editados no funil (`texts` troca os gravados; {} = só a regra)."""
         cfg = LmSettings.get()
         # Emissão = envio (proposta enviada mostra a data em que o cliente recebeu); rascunho, hoje
         issued_at = issued_at or proposal.sent_at or datetime.utcnow()
@@ -422,6 +426,11 @@ class ProposalService:
         context = build_pdf_context(proposal.to_dict(), proposal.customer.to_dict(), cfg.to_dict(),
                                     valid_until=to_local(valid_until).replace(tzinfo=None),
                                     issued_at=to_local(issued_at).replace(tzinfo=None))
+        return apply_texts(context, proposal.pdf_texts if texts is None else texts)
+
+    def render_pdf(self, proposal: Proposal, valid_until: datetime | None = None,
+                   issued_at: datetime | None = None) -> tuple[bytes, str]:
+        context = self.pdf_context(proposal, valid_until=valid_until, issued_at=issued_at)
         return render_pdf(context), pdf_file_name(context)
 
     def pdf(self, proposal_id: str) -> tuple[bytes, str]:
@@ -434,8 +443,9 @@ class ProposalService:
         customer = proposal.customer
         now = now or datetime.utcnow()
         valid_until = now + timedelta(days=LmSettings.get().proposal_validity_days)
-        content, name = self.render_pdf(proposal, valid_until=valid_until, issued_at=now)
-        caption = (f"Proposta comercial LM Eventos: {format_brl(proposal.total)}. "
+        context = self.pdf_context(proposal, valid_until=valid_until, issued_at=now)
+        content, name = render_pdf(context), pdf_file_name(context)
+        caption = (f"Proposta comercial LM Eventos: {context['total']}. "  # o total escrito no PDF (pode ser editado)
                    f"Válida até {to_local(valid_until).strftime('%d/%m/%Y')}.")  # mesmo dia do PDF
         try:
             from gateway.adapters.zapi_adapter import ZAPIClient
