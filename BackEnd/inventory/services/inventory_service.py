@@ -75,10 +75,13 @@ class InventoryService:
             totals[reservation['item']] += reservation['qty']
         return totals
 
-    def availability(self, codes, start: datetime, end: datetime, exclude_proposal: str | None = None) -> dict:
-        """{code: disponível} para a calculadora. None = item não contado ou terceirizado (só aviso)."""
+    def availability(self, codes, start: datetime | None, end: datetime | None,
+                     exclude_proposal: str | None = None) -> dict:
+        """{code: disponível} para a calculadora. None = item não contado ou terceirizado (só aviso). Sem período
+        (proposta sem data), o disponível é o total de peças: as reservas só contam com data."""
         items = {item.code: item for item in InventoryItem.objects(code__in=list(codes))}
-        reserved = self.reserved_qty(start, end, [i.id for i in items.values()], exclude_proposal)
+        reserved = self.reserved_qty(start, end, [i.id for i in items.values()], exclude_proposal) \
+            if start and end else {}
         result = {}
         for code in codes:
             item = items.get(code)

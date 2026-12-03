@@ -266,11 +266,10 @@ export default function Calculadora() {
 
   // Modo e entradas esperam juntos: trocar de modo não manda as entradas do modo anterior (400 piscando)
   const debounced = useDebounced({ mode, inputs }, 500);
-  const ready = mode === "porta"
-    ? !!pickup && !!returnDate && (inputs as { items: unknown[] }).items.length > 0
-    : mode === "produto_unico"
-      ? !!single.event_date && (inputs as { items: unknown[] }).items.length > 0
-      : !!events[eventVariant(mode)].event_date || !!lead?.event_date;
+  // A data é opcional em todos os tipos (sem ela o PDF diz "a definir"): porta e produto único esperam só os itens
+  const ready = mode === "porta" || mode === "produto_unico"
+    ? (inputs as { items: unknown[] }).items.length > 0
+    : true;
 
   const preview = useQuery({
     queryKey: ["quote-preview", debounced.mode, debounced.inputs, leadId, proposalId],
@@ -399,11 +398,11 @@ export default function Calculadora() {
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs">Retirada</Label>
+                  <Label className="text-xs">Retirada (opcional)</Label>
                   <Input type="date" value={pickup} onChange={(e) => setPickup(e.target.value)} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Devolução</Label>
+                  <Label className="text-xs">Devolução (opcional)</Label>
                   <Input type="date" value={returnDate} min={pickup || undefined} onChange={(e) => setReturnDate(e.target.value)} />
                 </div>
               </div>

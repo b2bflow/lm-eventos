@@ -96,7 +96,8 @@ class CalculateController(APIView):
         mode, inputs = request.data.get("mode"), request.data.get("inputs") or {}
         result, start, end = service.calculate(mode, inputs, customer, exclude_proposal=request.data.get("replaces"),
                                                user=request.user)
-        return Response({**result.to_dict(), "period_start": start.isoformat(), "period_end": end.isoformat(),
+        return Response({**result.to_dict(), "period_start": start.isoformat() if start else None,
+                         "period_end": end.isoformat() if end else None,
                          "pdf_lines": service.pdf_lines(mode, inputs, result, start, customer)})
 
 

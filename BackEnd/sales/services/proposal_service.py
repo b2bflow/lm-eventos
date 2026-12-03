@@ -113,6 +113,9 @@ MODE_PRODUCTS = {"porta": "estrutura_porta", "corporativo": "corporativo", "soci
                  "produto_unico": "produto_unico"}
 # Modos em que o primeiro dia do período é a data do evento (porta é retirada; produto único, uso)
 EVENT_DATE_MODES = ("corporativo", "social", "show")
+# Proposta sem data (opcional): o PDF diz "a definir"; o aviso na calculadora diz o que muda no cálculo (locação
+# cobra 1 período)
+NO_DATE_WARNING = "Sem data: {}estoque conferido pelo total de peças (o período só é reservado com data)."
 
 
 def _fill_lead_from_proposal(customer: Customer, mode: str, inputs: dict, start: datetime) -> None:
@@ -166,16 +169,31 @@ class ProposalService:
 
     # --- Cálculo -------------------------------------------------------------------------
 
-    def _period(self, mode: str, inputs: dict, customer: Customer | None) -> tuple[datetime, datetime]:
+    def _period(self, mode: str, inputs: dict, customer: Customer | None) -> tuple[datetime | None, datetime | None]:
+        """Período da reserva de estoque. A data é opcional em todos os tipos: sem ela não há período (o PDF diz
+        "a definir", o preço é de um período e o estoque é conferido pelo total de peças). A data de fim (devolução
+        ou último dia) só vem com a de início; sem ela, o período é de um dia. Na porta, as duas ou nenhuma (o preço
+        sai do intervalo entre retirada e devolução)."""
         if mode == "porta":
-            start = _parse_day(inputs.get("pickup_date"), "a data de retirada")
-            end = _parse_day(inputs.get("return_date"), "a data de devolução")
+            first, last = inputs.get("pickup_date"), inputs.get("return_date")
+            labels = ("a data de retirada", "a data de devolução")
+            if bool(first) != bool(last):
+                raise ValueError(f"Informe {labels[0] if last else labels[1]} (ou deixe as duas datas em branco).")
         else:
-            event_day = inputs.get("event_date") or (customer.event_date if customer and customer.event_date else None)
-            start = _parse_day(event_day, "a data do evento")
-            end = _parse_day(inputs.get("end_date"), "o fim do evento") if inputs.get("end_date") else start
-            if end < start:
-                raise ValueError("O fim do evento não pode ser antes do início.")
+            first = inputs.get("event_date") or (customer.event_date if customer and customer.event_date else None)
+            last = inputs.get("end_date")
+            labels = ("a data de uso", "a data de devolução") if mode == "produto_unico" \
+                else ("a data do evento", "o fim do evento")
+        if not first:
+            if last:
+                raise ValueError(f"Informe {labels[0]}.")
+            return None, None
+        start = _parse_day(first, labels[0])
+        end = _parse_day(last, labels[1]) if last else start
+        if end < start:
+            raise ValueError({"porta": "A devolução não pode ser antes da retirada.",
+                              "produto_unico": "A devolução não pode ser antes da data de uso."}.get(
+                mode, "O fim do evento não pode ser antes do início."))
         return datetime.combine(start, datetime.min.time()), datetime.combine(end, datetime.min.time()) + timedelta(days=1)
 
     @staticmethod
@@ -239,19 +257,24 @@ class ProposalService:
         table["unit_overrides"] = {code: value for code, value in overrides.items() if value not in (None, "")}
         config = calc_config()
         start, end = self._period(mode, inputs, customer)
+        # Sem data, o estoque é conferido pelo total de peças (sem as reservas de outras propostas)
         availability = self.inventory.availability(self._requested_codes(mode, inputs, table), start, end, exclude_proposal)
-        last_day = (end - timedelta(days=1)).date()
+        first_day = start.date() if start else date.today()  # sem data: um período de locação
+        last_day = (end - timedelta(days=1)).date() if end else first_day
         if mode == "porta":
-            result = calculate_porta(inputs.get("items") or [], start.date(), last_day, table, config, availability)
+            result = calculate_porta(inputs.get("items") or [], first_day, last_day, table, config, availability)
         elif mode == "produto_unico":
             data = _build(SingleProductInput, inputs)
-            periods = rental_periods(start.date(), last_day, config.base_period_days)
+            periods = rental_periods(first_day, last_day, config.base_period_days)
             result = calculate_produto_unico(data, table, config, availability, periods=periods)
         else:
             data = _build(EVENT_INPUTS[mode], inputs)
             calculate_event = calculate_social if mode == "social" else calculate_corporativo
             result = calculate_event(data, table, config, availability)
             result.mode = mode  # show calcula como o corporativo
+        if not start:
+            result.warnings.append(NO_DATE_WARNING.format(
+                "preço de 1 período e " if mode in ("porta", "produto_unico") else ""))
         apply_final_total(result, inputs.get("final_total"), config)
         if user is not None and has_role(user):
             result.lock_reasons = [r for r in result.lock_reasons if r["code"] != "desconto"]
@@ -536,19 +559,23 @@ class ProposalService:
         customer.updated_at = now
         customer.save()
         _mirror_value_to_quote(customer, proposal.total)
+        # Proposta sem data (opcional) não tem período para reservar: o histórico avisa
+        dated = bool(proposal.period_start and proposal.period_end)
         reserved = self.inventory.reserve(str(proposal.id), customer, proposal.lines, proposal.period_start,
-                                          proposal.period_end)
+                                          proposal.period_end) if dated else []
         CrmContainer.get_sdr_task_service().cancel_pending_for_customer(str(customer.id))
         if proposal.mode == "porta":
             customer.reload()
             customer.owner = "lucia"
             customer.save()
             items = ", ".join(f"{int(l['qty']) if float(l['qty']).is_integer() else l['qty']} {l['name']}" for l in proposal.lines)
+            pickup = proposal.period_start.strftime('%d/%m/%Y') if dated else "a definir"
+            returns = (proposal.period_end - timedelta(days=1)).strftime('%d/%m/%Y') if dated else "a definir"
             CrmContainer.get_notification_service().notify_lucia("\n".join([
                 "Locação de porta fechada.",
                 f"Cliente: {customer.name or 'sem nome'} - {format_phone(customer.phone)}",
-                f"Retirada: {proposal.period_start.strftime('%d/%m/%Y')}",
-                f"Devolução: {(proposal.period_end - timedelta(days=1)).strftime('%d/%m/%Y')}",
+                f"Retirada: {pickup}",
+                f"Devolução: {returns}",
                 f"Itens: {items}",
                 f"Total: {format_brl(proposal.total)}",
                 f"Card: {card_link(str(customer.id))}",
@@ -556,6 +583,7 @@ class ProposalService:
         ServiceLogRepository.create_log(
             customer=customer, operator_id=_operator(user), action_type="LEAD_UPDATED",
             description=f"Proposta v{proposal.version} aceita." + (" Estoque reservado." if reserved else "")
+            + ("" if dated else " Sem data na proposta: o estoque não foi reservado.")
             + (f" Aceita pela Erica com falta de estoque: {'; '.join(shortages)}." if shortages else ""),
             metadata={"proposal_id": str(proposal.id), "shortages": shortages},
         )

@@ -72,8 +72,9 @@ export interface QuoteResult {
   /** Total calculado antes do valor final editado. */
   calculated_total: number;
   final_total_edited: boolean;
-  period_start: string;
-  period_end: string;
+  /** Sem data (opcional em todos os tipos): null, e o PDF diz "a definir". */
+  period_start: string | null;
+  period_end: string | null;
 }
 
 export interface InventoryRow {

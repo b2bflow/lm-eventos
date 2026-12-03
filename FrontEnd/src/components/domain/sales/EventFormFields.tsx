@@ -77,7 +77,7 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
         <div className="col-span-2 sm:col-span-3 flex flex-wrap gap-3">
           <div className="space-y-1 flex-1 min-w-[8.5rem]">
             <Label htmlFor={id("inicio")} className="text-xs whitespace-nowrap">
-              {form.multi_day ? "Início do evento" : "Data do evento"}
+              {form.multi_day ? "Início do evento" : "Data do evento"} (opcional)
             </Label>
             <Input id={id("inicio")} type="date" value={form.event_date} onChange={(e) => set("event_date", e.target.value)} />
           </div>

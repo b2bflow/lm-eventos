@@ -30,7 +30,7 @@ export function SingleProductFields({ form, onChange, catalog, isAdmin }: Props)
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1">
-          <Label className="text-xs">Data de uso</Label>
+          <Label className="text-xs">Data de uso (opcional)</Label>
           <Input type="date" value={form.event_date} onChange={(e) => set("event_date", e.target.value)} />
         </div>
         <div className="space-y-1">

@@ -193,9 +193,9 @@ def test_editing_creates_new_version_and_supersedes_old(sdr_client, stock, lead)
 
 
 @pytest.mark.django_db
-def test_corporate_needs_event_date(sdr_client, lead):
+def test_corporate_event_date_is_optional_and_comes_from_the_lead(sdr_client, lead):
     resp = sdr_client.post("/api/v1/sales/proposals/calculate/", {"mode": "corporativo", "inputs": {"guests": 100}}, format="json")
-    assert resp.status_code == 400 and "data do evento" in resp.data["detail"]
+    assert resp.status_code == 200 and resp.data["period_start"] is None  # sem data: "a definir" no PDF
     lead.event_date = datetime(2026, 11, 20)
     lead.save()
     resp = sdr_client.post("/api/v1/sales/proposals/calculate/", {"mode": "corporativo", "customer_id": str(lead.id),
