@@ -1,6 +1,6 @@
 /** Modelo do PDF da proposta (mesmo formato de BackEnd/sales/services/proposal_defaults.py). */
 
-export type Variant = "porta" | "produto_unico" | "corporativo" | "casamento" | "social_outros";
+export type Variant = "porta" | "produto_unico" | "corporativo" | "casamento" | "social_outros" | "show";
 export type Align = "left" | "center" | "right";
 export type VAlign = "top" | "middle" | "bottom";
 

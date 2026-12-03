@@ -26,13 +26,15 @@ COPPER = "#D3986B"
 WHITE = "#FFFFFF"
 
 # Modelo usado por cada modo da calculadora quando a LM não escolheu outro em Configurações
-MODE_MODELS = {"porta": "estrutura", "produto_unico": "estrutura", "corporativo": "corporativo", "social": "casamento"}
+MODE_MODELS = {"porta": "estrutura", "produto_unico": "estrutura", "corporativo": "corporativo", "social": "casamento",
+               "show": "estrutura"}
 BUILTIN_TEMPLATES = {
-    "estrutura": "Estrutura (porta e produto único)",
+    "estrutura": "Estrutura (porta, produto único e show)",
     "corporativo": "Corporativo",
     "casamento": "Casamento e social",
 }
-MODE_LABELS = {"porta": "Porta", "produto_unico": "Produto único", "corporativo": "Corporativo", "social": "Social"}
+MODE_LABELS = {"porta": "Porta", "produto_unico": "Produto único", "corporativo": "Corporativo", "social": "Social",
+               "show": "Show"}
 
 # Variantes da proposta para mostrar/esconder páginas e camadas (o social se divide em casamento e o resto)
 VARIANTS = {
@@ -41,6 +43,7 @@ VARIANTS = {
     "corporativo": "Corporativo",
     "casamento": "Social: casamento",
     "social_outros": "Social: outros eventos",
+    "show": "Show",
 }
 
 ASCENT = 0.968  # linha de base = topo da caixa de texto + ASCENT * tamanho (Montserrat, medido no Canva)
@@ -116,6 +119,7 @@ MISSION_SOCIAL = [text.replace("casamento", "evento") for text in MISSION_CASAME
 MISSION_TEXTS = {
     "porta": MISSION_ESTRUTURA,
     "produto_unico": MISSION_ESTRUTURA,
+    "show": MISSION_ESTRUTURA,
     "corporativo": MISSION_CORPORATIVO,
     "social": MISSION_SOCIAL,
 }

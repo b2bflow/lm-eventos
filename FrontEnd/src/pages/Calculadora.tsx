@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2, CalendarHeart, DoorOpen, Heart, Loader2, Minus, Package, Plus, Save, Send, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { Building2, CalendarHeart, DoorOpen, Heart, Loader2, Mic2, Minus, Package, Plus, Save, Send, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PriceSettings } from "@/components/features/settings/PriceSettings";
 import { PageShell } from "@/components/shared/PageShell";
@@ -30,18 +30,19 @@ import {
   type EventForm, type SingleProductForm, type TimeVenue,
 } from "@/lib/quoteForms";
 
-type Mode = "porta" | "corporativo" | "casamento" | "social" | "produto_unico";
+type Mode = "porta" | "corporativo" | "show" | "casamento" | "social" | "produto_unico";
 /** Modo da proposta no backend: casamento é uma proposta social (mesmos preços, regras e formulário) marcada
  * com `inputs.wedding`, que deixa o PDF com o texto de casamento. */
 type ApiMode = Exclude<Mode, "casamento">;
 const apiMode = (m: Mode): ApiMode => (m === "casamento" ? "social" : m);
-/** Formulário de evento usado pelo modo (casamento e social dividem o mesmo). */
-const eventVariant = (m: Mode): "corporativo" | "social" => (m === "corporativo" ? "corporativo" : "social");
+/** Formulário de evento usado pelo modo: show usa o do corporativo (mesmo cálculo; o PDF é o de estrutura) e
+ * casamento o do social. */
+const eventVariant = (m: Mode): "corporativo" | "social" => (m === "corporativo" || m === "show" ? "corporativo" : "social");
 const isWeddingText = (value: unknown) => typeof value === "string" && /casamento/i.test(value);
 
 const PORTA_LINES = ["Q30", "Q15", "Acessórios"];
-const MODES: Mode[] = ["porta", "corporativo", "casamento", "social", "produto_unico"];
-const API_MODES: ApiMode[] = ["porta", "corporativo", "social", "produto_unico"];
+const MODES: Mode[] = ["porta", "corporativo", "show", "casamento", "social", "produto_unico"];
+const API_MODES: ApiMode[] = ["porta", "corporativo", "show", "social", "produto_unico"];
 
 /** Valores editados na proposta, por modo: preço unitário por item, valor final e as linhas do PDF marcadas ou
  * desmarcadas ({"incluso.projeto": true}; o que não está aqui segue a regra). */
@@ -61,6 +62,7 @@ function useDebounced<T>(value: T, delay: number) {
 const MODE_INFO: Record<Mode, { label: string; hint: string; icon: typeof DoorOpen }> = {
   porta: { label: "Locação de porta", hint: "Peças retiradas e devolvidas", icon: DoorOpen },
   corporativo: { label: "Corporativo", hint: "Evento de empresa", icon: Building2 },
+  show: { label: "Show", hint: "Show ou apresentação: campos do corporativo, PDF de estrutura", icon: Mic2 },
   casamento: { label: "Casamento", hint: "Proposta com o modelo e o texto de casamento", icon: Heart },
   social: { label: "Social", hint: "Aniversário, 15 anos, formatura...", icon: CalendarHeart },
   produto_unico: { label: "Produto único", hint: "Um item avulso", icon: Package },
@@ -150,6 +152,7 @@ export default function Calculadora() {
       && !placed(single);
     if (pristine) {
       if (lead.product === "corporativo") setMode("corporativo");
+      if (lead.product === "show") setMode("show");
       // Casamento pelo tipo de celebração do lead (digitado ou coletado pela IA)
       const wedding = [lead.celebration_type, q.tipo_evento, q.tipo_celebracao].some(isWeddingText);
       if (lead.product === "social" || (!lead.product && wedding)) setMode(wedding ? "casamento" : "social");
@@ -221,12 +224,12 @@ export default function Calculadora() {
       setPortaPlace(timeVenueFromInputs(inputs));
       const list = (inputs.items as { code: string; qty: number }[]) || [];
       setItems(Object.fromEntries(list.map((i) => [i.code, i.qty])));
-    } else if (baseProposal.mode === "corporativo" || baseProposal.mode === "social") {
-      const variant = baseProposal.mode;
+    } else if (baseProposal.mode === "corporativo" || baseProposal.mode === "show" || baseProposal.mode === "social") {
+      const variant = baseProposal.mode === "social" ? "social" : "corporativo";
       // Proposta salva antes da aba Casamento (sem `wedding`): segue o tipo de celebração do lead, como o PDF
       const wedding = variant === "social"
         && (typeof inputs.wedding === "boolean" ? inputs.wedding : isWeddingText(lead?.celebration_type));
-      setMode(wedding ? "casamento" : variant);
+      setMode(wedding ? "casamento" : baseProposal.mode as Mode);
       setEvents((e) => ({ ...e, [variant]: { ...emptyEvent(variant), ...withServiceDefaults(inputs as Partial<EventForm>) } }));
     } else if (baseProposal.mode === "produto_unico") {
       setMode("produto_unico");
@@ -379,7 +382,7 @@ export default function Calculadora() {
               <button key={m} type="button" onClick={() => setMode(m)} title={info.hint}
                 className={cn("flex-1 flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap",
                   mode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                <Icon className="w-4 h-4 shrink-0" /> {info.label}
+                <Icon className="hidden xl:block w-4 h-4 shrink-0" /> {info.label}
               </button>
             );
           })}

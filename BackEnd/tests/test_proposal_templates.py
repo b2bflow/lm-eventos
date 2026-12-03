@@ -105,7 +105,7 @@ def test_list_get_save_and_reset_builtin_template(api_client):
     keys = [t["key"] for t in listing["templates"]]
     assert keys == ["estrutura", "corporativo", "casamento"]
     assert listing["modes"] == {"porta": "estrutura", "produto_unico": "estrutura", "corporativo": "corporativo",
-                                "social": "casamento"}
+                                "social": "casamento", "show": "estrutura"}
     assert all(t["thumbnail"].startswith("/api/v1/sales/proposal-assets/?ref=") for t in listing["templates"])
 
     info = api_client.get(f"{BASE}corporativo/").data
@@ -237,7 +237,7 @@ def test_meta_sample_and_preview_with_a_real_proposal(api_client):
     assert {"key": "cliente", "label": "Nome do cliente", "group": "Cliente"} in meta["fields"]
     assert next(f for f in meta["fonts"] if f["key"] == "Montserrat")["ascent"] == pytest.approx(0.968)
     assert [v["key"] for v in meta["variants"]] == ["porta", "produto_unico", "corporativo", "casamento",
-                                                     "social_outros"]
+                                                     "social_outros", "show"]
 
     sample = api_client.get(f"{BASE}sample/", {"variant": "casamento"}).data
     assert sample["variant"] == "casamento" and sample["fields"]["rotulo_total"] == "INVESTIMENTO"

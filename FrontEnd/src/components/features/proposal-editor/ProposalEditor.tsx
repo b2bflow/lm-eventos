@@ -36,7 +36,7 @@ import { InsertPanel, LayersPanel, PagesPanel } from "./SidePanels";
 import type { AssetItem, Template, TemplateElement, TemplateInfo, Variant } from "./types";
 
 const MODE_VARIANT: Record<string, Variant> = {
-  porta: "porta", produto_unico: "produto_unico", corporativo: "corporativo", social: "casamento",
+  porta: "porta", produto_unico: "produto_unico", corporativo: "corporativo", social: "casamento", show: "show",
 };
 const SAMPLE = "exemplo";
 

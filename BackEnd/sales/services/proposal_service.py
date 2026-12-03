@@ -29,9 +29,10 @@ from sales.services.quote_calculator import (
 from users.permissions import has_role
 from utils.logger import logger
 
-AVAILABLE_MODES = ("porta", "corporativo", "social", "produto_unico")
+AVAILABLE_MODES = ("porta", "corporativo", "social", "produto_unico", "show")
 
-EVENT_INPUTS = {"corporativo": CorporateInput, "social": SocialInput}
+# Show: mesmo formulário e cálculo do corporativo; muda o PDF (modelo de estrutura) e o produto do lead
+EVENT_INPUTS = {"corporativo": CorporateInput, "social": SocialInput, "show": CorporateInput}
 
 
 PDF_SIGNING_SALT = "lm-proposal-pdf"
@@ -108,10 +109,10 @@ def _mirror_value_to_quote(customer: Customer, total: float, sent_at: datetime |
 
 
 # Produto do lead (crm.domain.PRODUCTS) pelo modo da calculadora
-MODE_PRODUCTS = {"porta": "estrutura_porta", "corporativo": "corporativo", "social": "social",
+MODE_PRODUCTS = {"porta": "estrutura_porta", "corporativo": "corporativo", "social": "social", "show": "show",
                  "produto_unico": "produto_unico"}
 # Modos em que o primeiro dia do período é a data do evento (porta é retirada; produto único, uso)
-EVENT_DATE_MODES = ("corporativo", "social")
+EVENT_DATE_MODES = ("corporativo", "social", "show")
 
 
 def _fill_lead_from_proposal(customer: Customer, mode: str, inputs: dict, start: datetime) -> None:
@@ -250,6 +251,7 @@ class ProposalService:
             data = _build(EVENT_INPUTS[mode], inputs)
             calculate_event = calculate_social if mode == "social" else calculate_corporativo
             result = calculate_event(data, table, config, availability)
+            result.mode = mode  # show calcula como o corporativo
         apply_final_total(result, inputs.get("final_total"), config)
         if user is not None and has_role(user):
             result.lock_reasons = [r for r in result.lock_reasons if r["code"] != "desconto"]

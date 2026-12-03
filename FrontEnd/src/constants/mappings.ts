@@ -106,6 +106,7 @@ export const PRODUCT_LABELS: Record<string, string> = {
   corporativo: "Corporativo",
   social: "Social",
   produto_unico: "Produto único",
+  show: "Show",
 };
 
 export const PROPOSAL_MODE_LABELS: Record<string, string> = {
@@ -113,6 +114,7 @@ export const PROPOSAL_MODE_LABELS: Record<string, string> = {
   corporativo: "Corporativo",
   social: "Social",
   produto_unico: "Produto único",
+  show: "Show",
 };
 
 /** Nome do tipo da proposta; a social feita na aba Casamento da calculadora (`inputs.wedding`) é "Casamento". */
@@ -126,6 +128,7 @@ export const PROPOSAL_MODE_PRODUCTS: Record<string, string> = {
   corporativo: "corporativo",
   social: "social",
   produto_unico: "produto_unico",
+  show: "show",
 };
 
 export const OWNER_LABELS: Record<string, string> = {

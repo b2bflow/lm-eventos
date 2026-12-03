@@ -574,6 +574,7 @@ SAMPLE_CUSTOMERS = {
     "casamento": {"name": "Ana Paula e Rafael", "celebration_type": "Casamento", "venue": "Espaço Villa Bella"},
     "social_outros": {"name": "Júlia Ribeiro", "celebration_type": "Aniversário de 15 anos",
                       "venue": "Salão Jardim"},
+    "show": {"name": "Banda Horizonte", "venue": "Arena Goiânia"},
 }
 
 
@@ -593,11 +594,11 @@ def _sample_proposal(variant: str, today: date) -> dict:
                   "unit": "unidade"}]
         return {"mode": "produto_unico", "inputs": {"event_date": event, "delivery": "entrega"}, "lines": lines,
                 "costs": [{"code": "frete_manual", "subtotal": 150}], "total": 450}
-    if variant == "corporativo":
+    if variant in ("corporativo", "show"):
         from sales.services.quote_calculator import CorporateInput, calculate_corporativo
         result = calculate_corporativo(CorporateInput(guests=200, band="voz_violao", extra_mics=2, digital_mixer=1),
                                        table).to_dict()
-        return {"mode": "corporativo", "inputs": {"event_date": event, "start_time": "19:00", "end_time": "23:00"},
+        return {"mode": variant, "inputs": {"event_date": event, "start_time": "19:00", "end_time": "23:00"},
                 "lines": result["lines"], "costs": result["operational"], "items_total": result["items_total"],
                 "total": result["total"]}
     from sales.services.quote_calculator import SocialInput, calculate_social

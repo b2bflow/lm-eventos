@@ -60,7 +60,10 @@ MODE_TITLES = {
     "corporativo": "Evento corporativo",
     "social": "Evento social",
     "produto_unico": "Locação de equipamento",
+    "show": "Show",
 }
+# Modos de evento (data do evento, mais de um dia, nota fiscal opcional): show é calculado como o corporativo
+EVENT_MODES = ("corporativo", "social", "show")
 
 
 BLOCK_ORDER = OrderedDict(
@@ -304,7 +307,7 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
         "forracao": mode != "produto_unico" and "palco_forrado" not in codes,
         "projeto": "projeto" not in cost_codes and mode != "produto_unico",
         "deslocamento": "frete_manual" not in cost_codes,
-        "nota_fiscal": not with_invoice and mode in ("corporativo", "social"),
+        "nota_fiscal": not with_invoice and mode in EVENT_MODES,
     }
     not_included = []
     for key, text in NOT_INCLUDED_LINES.items():
@@ -314,7 +317,7 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
             not_included.append(text)
 
     event_day = inputs.get("event_date") or customer.get("event_date") or proposal.get("period_start")
-    event_end = _event_end(inputs, event_day) if mode in ("corporativo", "social") else None
+    event_end = _event_end(inputs, event_day) if mode in EVENT_MODES else None
     delivery = ""  # produto único: "Entrega no local" ou "Retirada na LM" (desmarcável)
     if mode == "porta":  # retirada e devolução na LM: fica no "Local" quando for o caso
         header = [f"Retirada: {_fmt_day(inputs.get('pickup_date') or proposal.get('period_start'))}"
@@ -359,7 +362,7 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
     wedding = is_wedding(mode, inputs, customer.get("celebration_type"))
     title = "Casamento" if wedding else MODE_TITLES.get(mode, "Proposta")
     validity_days = int(settings.get("proposal_validity_days") or 5)
-    invoice_note = "Valor sem nota fiscal." if not with_invoice and mode in ("corporativo", "social") else None
+    invoice_note = "Valor sem nota fiscal." if not with_invoice and mode in EVENT_MODES else None
     if invoice_note and not pick("info", "sem_nota", invoice_note, True):
         invoice_note = None
     validity = _validity_text(validity_days, valid_until)

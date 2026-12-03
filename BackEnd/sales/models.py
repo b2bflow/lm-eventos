@@ -7,7 +7,7 @@ from mongoengine import (
 
 from crm.models.custumer_model import Customer
 
-MODES = ("porta", "corporativo", "social", "produto_unico")
+MODES = ("porta", "corporativo", "social", "produto_unico", "show")
 STATUSES = ("rascunho", "aguardando_aprovacao", "aprovada", "enviada", "aceita", "recusada", "vencida", "substituida")
 
 STATUS_LABELS = {

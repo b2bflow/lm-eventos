@@ -68,6 +68,7 @@ PRODUCTS = {
     'corporativo': 'Evento corporativo',
     'social': 'Evento social',
     'produto_unico': 'Produto único',
+    'show': 'Show',  # aba Show da calculadora: mesmo formulário e cálculo do corporativo, PDF de estrutura
 }
 
 OWNERS = {'sdr': 'SDR', 'erica': 'Erica', 'lucia': 'Lúcia'}
