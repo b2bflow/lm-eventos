@@ -4,6 +4,11 @@ from sales.controllers import (
     CalculateController, CatalogController, ProposalActionController, ProposalDetailController, ProposalListController,
     PriceSettingsController, ProposalPdfController,
 )
+from sales.template_controllers import (
+    ProposalAssetController, TemplateDetailController, TemplateListController, TemplateMetaController,
+    TemplateModesController, TemplatePreviewController, TemplateSampleController, TemplateVersionRestoreController,
+    TemplateVersionsController,
+)
 
 urlpatterns = [
     path('catalog/', CatalogController.as_view(), name='sales-catalog'),
@@ -14,4 +19,16 @@ urlpatterns = [
     path('proposals/<str:proposal_id>/pdf/', ProposalPdfController.as_view(), name='proposal-pdf'),
     path('proposals/<str:proposal_id>/pdf/<str:file_name>', ProposalPdfController.as_view(), name='proposal-pdf-named'),
     path('proposals/<str:proposal_id>/<str:action>/', ProposalActionController.as_view(), name='proposal-action'),
+    # Editor de modelos do PDF (Configurações > Modelos de proposta)
+    path('proposal-templates/', TemplateListController.as_view(), name='proposal-templates'),
+    path('proposal-templates/meta/', TemplateMetaController.as_view(), name='proposal-templates-meta'),
+    path('proposal-templates/modes/', TemplateModesController.as_view(), name='proposal-templates-modes'),
+    path('proposal-templates/sample/', TemplateSampleController.as_view(), name='proposal-templates-sample'),
+    path('proposal-templates/preview/', TemplatePreviewController.as_view(), name='proposal-templates-preview'),
+    path('proposal-templates/<str:key>/', TemplateDetailController.as_view(), name='proposal-template'),
+    path('proposal-templates/<str:key>/versions/', TemplateVersionsController.as_view(),
+         name='proposal-template-versions'),
+    path('proposal-templates/<str:key>/versions/<str:version_id>/restore/', TemplateVersionRestoreController.as_view(),
+         name='proposal-template-version-restore'),
+    path('proposal-assets/', ProposalAssetController.as_view(), name='proposal-assets'),
 ]

@@ -1,16 +1,23 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { User, Settings as SettingsIcon, Users, Lock, Key, DollarSign, Tags } from "lucide-react";
+import { User, Users, Key, DollarSign, Tags, LayoutTemplate } from "lucide-react";
 import { ProfileSettings } from "@/components/features/settings/ProfileSettings";
 import { SystemSettings } from "@/components/features/settings/SystemSettings";
 import { TeamSettings } from "@/components/features/settings/TeamSettings";
 import { PriceSettings } from "@/components/features/settings/PriceSettings";
 import { TagSettings } from "@/components/features/settings/TagSettings";
+import { ProposalTemplatesSettings } from "@/components/features/settings/ProposalTemplatesSettings";
 
+const TABS = ["profile", "team", "prices", "modelos", "tags", "system"];
 
 export default function Settings() {
   const [isAdmin, setIsAdmin] = useState(false);
+  // ?tab=modelos volta direto para a aba (ex.: ao sair do editor de modelos)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("tab");
+  const tab = requested && TABS.includes(requested) ? requested : "profile";
 
   useEffect(() => {
     const isStaff = localStorage.getItem("is_staff") === "true";
@@ -32,9 +39,13 @@ export default function Settings() {
         {/* Conteúdo com Tabs */}
         <div className="flex-1 overflow-y-auto p-8">
           <div className="max-w-5xl mx-auto">
-            <Tabs defaultValue="profile" className="w-full space-y-6">
+            <Tabs
+              value={tab}
+              onValueChange={(value) => setSearchParams(value === "profile" ? {} : { tab: value }, { replace: true })}
+              className="w-full space-y-6"
+            >
               
-              <TabsList className="bg-secondary/30 border border-border/50 p-1 h-12 rounded-xl backdrop-blur-md">
+              <TabsList className="bg-secondary/30 border border-border/50 p-1 h-auto min-h-12 flex-wrap justify-start rounded-xl backdrop-blur-md">
                 <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all gap-2">
                   <User className="w-4 h-4" /> Meu Perfil
                 </TabsTrigger>
@@ -46,6 +57,9 @@ export default function Settings() {
                     </TabsTrigger>
                     <TabsTrigger value="prices" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all gap-2">
                       <DollarSign className="w-4 h-4" /> Valores
+                    </TabsTrigger>
+                    <TabsTrigger value="modelos" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all gap-2">
+                      <LayoutTemplate className="w-4 h-4" /> Modelos de proposta
                     </TabsTrigger>
                     <TabsTrigger value="tags" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all gap-2">
                       <Tags className="w-4 h-4" /> Tags
@@ -70,6 +84,9 @@ export default function Settings() {
                   </TabsContent>
                   <TabsContent value="prices" className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <PriceSettings />
+                  </TabsContent>
+                  <TabsContent value="modelos" className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <ProposalTemplatesSettings />
                   </TabsContent>
                   <TabsContent value="tags" className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <TagSettings />

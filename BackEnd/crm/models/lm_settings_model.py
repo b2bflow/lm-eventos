@@ -89,6 +89,9 @@ class LmSettings(Document):
     payment_terms_text = StringField(default="Forma de pagamento: a combinar.")
     down_payment_text = StringField(default="Sinal: a combinar.")
     cancellation_text = StringField(default="Condições de cancelamento: a combinar.")
+    # Modelo do PDF usado por modo da calculadora ({"social": "m-..."}); vazio = o padrão do Canva
+    # (sales/services/proposal_defaults.MODE_MODELS). Editado em Configurações > Modelos de proposta.
+    proposal_templates = DictField()
 
     google_refresh_token = StringField(default="")
     google_calendar_id = StringField(default="")

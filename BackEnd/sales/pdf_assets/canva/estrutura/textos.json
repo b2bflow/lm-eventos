@@ -1,0 +1,62 @@
+{
+  "pagina2": [
+    {
+      "name": "Texto da missão",
+      "text": "Nossa missão é planejar, organizar e\nproduzir um espetáculo de diferentes\nlinguagens com foco na excelência e\nqualidade.\n\nCom atendimento personalizado\noferecemos uma ampla gama de\nserviços para transformar seu evento\nem realidade.\n\nPara isso, listamos o que será feito no\nseu evento nas páginas abaixo.\n\nTudo o que executamos é impulsionado\ncom excelência e compromisso,\ndesenvolvendo os\nmelhores resultados do mercado.",
+      "font": "Montserrat",
+      "size": 25.0,
+      "color": "#FFFFFF",
+      "letter_spacing": 0.0,
+      "x": 124.99,
+      "y": 428.05,
+      "w": 560.0,
+      "h": 588.5,
+      "line_height": 1.38,
+      "wrap": false
+    }
+  ],
+  "pagina5": [
+    {
+      "name": "Telefone",
+      "text": "+55 (62) 9 9971-9013",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.259,
+      "x": 121.99,
+      "y": 795.355,
+      "w": 560.0,
+      "h": 45.74,
+      "line_height": 1.2501,
+      "wrap": false
+    },
+    {
+      "name": "Instagram",
+      "text": "@l.m.eventos",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.262,
+      "x": 121.99,
+      "y": 938.124,
+      "w": 560.0,
+      "h": 45.74,
+      "line_height": 1.2501,
+      "wrap": false
+    },
+    {
+      "name": "Endereço",
+      "text": "Alameda Progresso,\nnº909, Qd.07;LT.45\nSt. Aeroviário Goiânia- Go",
+      "font": "Montserrat",
+      "size": 34.99,
+      "color": "#FFFFFF",
+      "letter_spacing": 1.262,
+      "x": 127.99,
+      "y": 1091.869,
+      "w": 560.0,
+      "h": 132.5,
+      "line_height": 1.2432,
+      "wrap": false
+    }
+  ]
+}

@@ -170,19 +170,57 @@ def test_canva_pages_are_embedded_as_binary_jpeg():
 def test_social_mission_page_follows_celebration_type():
     wedding = build_pdf_context(social_proposal(), {"name": "Ana", "celebration_type": "Casamento"}, SETTINGS)
     party = build_pdf_context(social_proposal(), {"name": "Ana", "celebration_type": "Aniversário"}, SETTINGS)
-    assert wedding["mission_page"] == "pagina2.jpg"  # o texto do casamento já está na página do Canva
-    assert party["mission_page"] == "pagina2_sem_texto.jpg"
+    assert wedding["variant"] == "casamento" and party["variant"] == "social_outros"
+    # Uma página de missão (sem texto na imagem) com o texto do casamento e o dos outros eventos, cada um na
+    # sua variante
+    from sales.services.proposal_defaults import default_template
+    mission = next(p for p in default_template("casamento")["pages"] if p["id"] == "missao")
+    assert mission["background"].endswith("pagina2_sem_texto.jpg") and not mission["show_in"]
+    texts = {el["id"]: el for el in mission["elements"]}
+    assert texts["missao-texto"]["show_in"] == ["casamento"] and "seu casamento" in texts["missao-texto"]["text"]
+    assert "casamento" not in texts["missao-texto-outros"]["show_in"]
     trace = []
     render_pdf(party, trace=trace)
     assert any("seu evento" in text for text in trace) and not any("casamento" in text for text in trace)
+    trace = []
+    render_pdf(wedding, trace=trace)
+    assert not any("seu evento" in text for text in trace) and any("seu casamento" in text for text in trace)
+    assert render_pdf(party).count(b"/Type /Page") == render_pdf(wedding).count(b"/Type /Page")
+
+
+def test_mission_and_contact_texts_are_editable_layers_in_canva_positions():
+    """Missão e contato saem como texto por cima da página sem texto, na posição e com o espaçamento do Canva."""
+    from sales.services.proposal_defaults import default_template
+    for key in ("estrutura", "corporativo", "casamento"):
+        pages = {p["id"]: p for p in default_template(key)["pages"]}
+        contact = {el["id"]: el for el in pages["contato"]["elements"]}
+        assert pages["contato"]["background"] == f"canva/{key}/pagina5_sem_texto.jpg"
+        assert contact["contato-telefone"]["text"] == "+55 (62) 9 9971-9013"
+        assert contact["contato-instagram"]["text"] == "@l.m.eventos"
+        assert contact["contato-endereco"]["text"].count("\n") == 2
+        assert contact["contato-telefone"]["letter_spacing"] > 1  # o Canva espaça as letras do contato
+        assert pages["missao"]["elements"][0]["text"].startswith("Nossa missão")
+    ctx = build_pdf_context({"mode": "corporativo", "inputs": {}, "lines": [], "costs": [], "total": 10}, {"name": "Lu"},
+                            SETTINGS)
+    trace = []
+    render_pdf(ctx, trace=trace)
+    assert "+55 (62) 9 9971-9013" in trace and "Nossa missão é dar vida ao" in trace
+    # Primeira linha da missão do corporativo na mesma linha de base do Canva (467,7)
+    from sales.services.proposal_pdf import layout_text
+    mission = default_template("corporativo")["pages"][1]["elements"][0]
+    first = layout_text(mission, mission["text"])[0]
+    assert first["text"] == "Nossa missão é dar vida ao" and abs(first["base"] - 467.7) < 0.05
 
 
 def test_long_item_lists_shrink_to_fit_the_frame():
-    from sales.services.proposal_pdf import LAYOUTS, _layout_sections
-    spec = LAYOUTS["estrutura"]["content"]
-    scale, rows = _layout_sections([{"title": "Estrutura", "items": [f"0{i} Torre Q30" for i in range(40)]}], spec)
-    assert scale < 1 and rows[-1][2] <= spec["bottom"]
-    assert _layout_sections([{"title": "Som", "items": ["01 Som"]}], spec)[0] == 1
+    from sales.services.proposal_defaults import default_template
+    from sales.services.proposal_pdf import layout_items
+    page = next(p for p in default_template("estrutura")["pages"] if p["id"] == "orcamento")
+    items = next(el for el in page["elements"] if el["type"] == "items")
+    rows = layout_items(items, [{"title": "Estrutura", "items": [f"0{i} Torre Q30" for i in range(40)]}])
+    assert rows[0]["size"] < items["title_size"] and rows[-1]["base"] <= items["y"] + items["h"]
+    rows = layout_items(items, [{"title": "Som", "items": ["01 Som"]}])
+    assert rows[0]["size"] == items["title_size"] and rows[1]["size"] == items["item_size"]
 
 
 def test_item_prices_hidden_by_default():
@@ -312,7 +350,7 @@ def test_pdf_dates_are_brasilia_days(monkeypatch):
     proposal = Proposal(customer=customer, mode="corporativo", inputs={"event_date": "2027-01-10"}, total=100,
                         sent_at=datetime(2026, 12, 1, 1, 0), valid_until=datetime(2026, 12, 6, 1, 0)).save()
     seen = {}
-    monkeypatch.setattr(proposal_service, "render_pdf", lambda ctx: seen.update(ctx) or b"%PDF")
+    monkeypatch.setattr(proposal_service, "render_pdf", lambda ctx, *args, **kwargs: seen.update(ctx) or b"%PDF")
     ProposalService().render_pdf(proposal)
     assert seen["cover_date"] == "30 DE NOVEMBRO" and seen["issued_day"] == "30/11/2026"
     assert seen["validity"].endswith("até 05/12/2026.")

@@ -53,6 +53,19 @@ def valid_pdf_token(proposal_id: str, token: str | None) -> bool:
         return False
 
 
+def proposal_pdf_context(proposal: Proposal, valid_until: datetime | None = None,
+                         issued_at: datetime | None = None) -> dict:
+    """Dados do PDF de uma proposta salva (também usados pelo editor de modelos para mostrar dados reais)."""
+    cfg = LmSettings.get()
+    # Emissão = envio (proposta enviada mostra a data em que o cliente recebeu); rascunho, hoje
+    issued_at = issued_at or proposal.sent_at or datetime.utcnow()
+    valid_until = valid_until or proposal.valid_until or issued_at + timedelta(days=cfg.proposal_validity_days)
+    # O banco guarda UTC: no PDF vale o dia de Brasília (depois das 21h o dia UTC já é o seguinte)
+    return build_pdf_context(proposal.to_dict(), proposal.customer.to_dict(), cfg.to_dict(),
+                             valid_until=to_local(valid_until).replace(tzinfo=None),
+                             issued_at=to_local(issued_at).replace(tzinfo=None))
+
+
 def _parse_day(value, label: str) -> date:
     if isinstance(value, datetime):
         return value.date()
@@ -394,15 +407,10 @@ class ProposalService:
 
     def render_pdf(self, proposal: Proposal, valid_until: datetime | None = None,
                    issued_at: datetime | None = None) -> tuple[bytes, str]:
-        cfg = LmSettings.get()
-        # Emissão = envio (proposta enviada mostra a data em que o cliente recebeu); rascunho, hoje
-        issued_at = issued_at or proposal.sent_at or datetime.utcnow()
-        valid_until = valid_until or proposal.valid_until or issued_at + timedelta(days=cfg.proposal_validity_days)
-        # O banco guarda UTC: no PDF vale o dia de Brasília (depois das 21h o dia UTC já é o seguinte)
-        context = build_pdf_context(proposal.to_dict(), proposal.customer.to_dict(), cfg.to_dict(),
-                                    valid_until=to_local(valid_until).replace(tzinfo=None),
-                                    issued_at=to_local(issued_at).replace(tzinfo=None))
-        return render_pdf(context), pdf_file_name(context)
+        """PDF com o modelo que o modo da proposta usa (Configurações > Modelos de proposta)."""
+        from sales.services.proposal_templates import asset_path, template_for_mode
+        context = proposal_pdf_context(proposal, valid_until, issued_at)
+        return render_pdf(context, template_for_mode(proposal.mode), open_asset=asset_path), pdf_file_name(context)
 
     def pdf(self, proposal_id: str) -> tuple[bytes, str]:
         return self.render_pdf(_proposal(proposal_id))

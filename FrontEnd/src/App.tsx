@@ -17,6 +17,7 @@ import Contatos from "@/pages/Contatos";
 import Calculadora from "@/pages/Calculadora";
 import Estoque from "@/pages/Estoque";
 import Agenda from "@/pages/Agenda";
+import ProposalTemplateEditor from "@/pages/ProposalTemplateEditor";
 
 const queryClient = new QueryClient();
 
@@ -65,6 +66,7 @@ const App = () => (
             <Route path="/estoque" element={<PrivateRoute><Estoque /></PrivateRoute>} />
             <Route path="/agenda" element={<PrivateRoute><Agenda /></PrivateRoute>} />
             <Route path="/configuracoes" element={<PrivateRoute><Settings /></PrivateRoute>} />
+            <Route path="/configuracoes/modelos/:key" element={<PrivateRoute adminOnly><ProposalTemplateEditor /></PrivateRoute>} />
           
             <Route path="*" element={<NotFound />} />
           </Routes>
