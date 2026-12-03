@@ -179,6 +179,7 @@ class ContactService:
         for proposal in Proposal.objects(customer=customer).order_by("-version"):
             proposals.setdefault(proposal.opportunity_id, []).append({
                 "id": str(proposal.id), "version": proposal.version, "mode": proposal.mode,
+                "wedding": (proposal.inputs or {}).get("wedding") is True,  # social da aba Casamento
                 "total": proposal.total, "status": proposal.status,
                 "status_label": STATUS_LABELS.get(proposal.status, proposal.status), "sent_at": proposal.sent_at.isoformat() if proposal.sent_at else None,
                 "created_at": proposal.created_at.isoformat() if proposal.created_at else None,

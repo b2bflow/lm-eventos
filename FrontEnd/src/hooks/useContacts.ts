@@ -28,6 +28,8 @@ export interface ContactLeadProposal {
   id: string;
   version: number;
   mode: string;
+  /** Proposta social feita na aba Casamento. */
+  wedding?: boolean;
   total: number;
   status: string;
   status_label: string;

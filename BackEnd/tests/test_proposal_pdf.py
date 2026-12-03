@@ -121,7 +121,7 @@ def test_context_porta_and_single_product():
                                "lines": [{"code": "q30_torre_5m", "name": "Torre Q30 5 m", "block": "estrutura",
                                           "qty": 4, "unit": "peça"}], "costs": [], "total": 300},
                               {"name": "Lucas"}, SETTINGS)
-    assert porta["header"][:2] == ["Retirada: 23/10/2026", "Devolução: 26/10/2026"]
+    assert porta["header"][0] == "Retirada: 23/10/2026 · Devolução: 26/10/2026"
     assert porta["blocks"] == [{"title": "Estrutura", "items": ["04 Torre Q30 5 m"]}]
     assert "Montagem e desmontagem" in porta["not_included"]
     single = build_pdf_context({"mode": "produto_unico", "inputs": {"event_date": "2026-11-21", "delivery": "entrega"},

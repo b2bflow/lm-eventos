@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import api from "@/services/api";
 import {
   FLAG_LABELS, FUNNEL_MOVE_STAGES, FUNNEL_STAGE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_STYLES, LOST_REASON_LABELS, ORIGIN_LABELS,
-  OWNER_LABELS, PRODUCT_LABELS, PROPOSAL_MODE_LABELS, PROPOSAL_MODE_PRODUCTS, type LeadStage,
+  OWNER_LABELS, PRODUCT_LABELS, PROPOSAL_MODE_PRODUCTS, proposalModeLabel, type LeadStage,
 } from "@/constants/mappings";
 import { openProposalPdf } from "@/hooks/useSales";
 import { useContact } from "@/hooks/useContacts";
@@ -297,7 +297,7 @@ function ProposalsTab({ lead }: { lead: FunnelLead }) {
           {proposals.map((p) => (
             <li key={p.id} className="rounded-lg border border-border/60 bg-card p-3 space-y-2">
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="font-semibold">v{p.version} · {PROPOSAL_MODE_LABELS[p.mode] || p.mode}</span>
+                <span className="font-semibold">v{p.version} · {proposalModeLabel(p.mode, p.inputs?.wedding)}</span>
                 <span className="font-bold tabular-nums">{formatBRL(p.total)}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

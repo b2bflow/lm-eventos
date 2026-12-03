@@ -6,8 +6,11 @@ referências, preços e contato. Capa e página de preços vêm sem os textos; a
 nome, data, cabeçalho do evento, itens por bloco, incluso e não incluso, forma de pagamento, total e
 condições, nas posições, fontes (Montserrat) e cores do Canva (LAYOUTS). Porta e produto único usam o
 modelo de estrutura; corporativo o corporativo; social o de casamento (evento social que não é casamento
-usa a missão sem texto, com o texto genérico por cima). Para mudar o visual, mude no Canva, exporte em PDF
-e rode o script de novo.
+usa a missão sem texto, com o texto genérico por cima: ver is_wedding). Para mudar o visual, mude no Canva,
+exporte em PDF e rode o script de novo.
+
+Incluso, não incluso, equipe, local, horário e condições podem ser marcados e desmarcados na calculadora
+(`inputs.pdf_lines`; a lista com o padrão de cada linha volta na prévia como `pdf_lines`).
 
 Se os itens não cabem no quadro, o texto da página de preços diminui até caber (TEXT_SCALES).
 
@@ -94,11 +97,48 @@ MISSION_TEXTS = {
 }
 
 
-def mission_text(mode: str | None, celebration_type: str | None = None) -> list[str]:
-    if mode == "social" and "casamento" in (celebration_type or "").lower():
+def is_wedding(mode: str | None, inputs: dict | None = None, celebration_type: str | None = None) -> bool:
+    """Proposta de casamento: social feita na aba Casamento da calculadora (`inputs.wedding`). Propostas sociais
+    salvas antes da aba (sem a chave) seguem o tipo de celebração do lead."""
+    if mode != "social":
+        return False
+    wedding = (inputs or {}).get("wedding")
+    if isinstance(wedding, bool):
+        return wedding
+    return "casamento" in (celebration_type or "").lower()
+
+
+def mission_text(mode: str | None, celebration_type: str | None = None, wedding: bool | None = None) -> list[str]:
+    if wedding is None:
+        wedding = is_wedding(mode, None, celebration_type)
+    if mode == "social" and wedding:
         return MISSION_CASAMENTO
     return MISSION_TEXTS.get(mode, MISSION_ESTRUTURA)
 
+
+# Linhas de "Incluso" e "Não está incluso" que podem ir na página de orçamento (chave -> texto). A regra de
+# build_pdf_context marca as do caso; a calculadora marca e desmarca qualquer uma (inputs.pdf_lines).
+INCLUDED_LINES = OrderedDict([
+    ("transporte", "Transporte, carga e descarga em Goiânia"),
+    ("entrega_local", "Entrega e retirada no local"),
+    ("deslocamento", "Deslocamento até o local do evento"),
+    ("montagem", "Montagem e desmontagem"),
+    ("alimentacao", "Alimentação da equipe"),
+    ("tecnico_led", "Técnico do painel de LED"),
+    ("projeto", "Projeto"),
+    ("forracao", "Forração do palco"),
+    ("nota_fiscal", "Nota fiscal"),
+])
+NOT_INCLUDED_LINES = OrderedDict([
+    ("montagem", "Montagem e desmontagem"),
+    ("transporte", "Transporte: retirada e devolução pelo cliente na LM"),
+    ("alimentacao", "Alimentação da equipe"),
+    ("forracao", "Forração"),
+    ("projeto", "Projeto"),
+    ("deslocamento", "Deslocamento fora de Goiânia"),
+    ("nota_fiscal", "Nota fiscal"),
+])
+PDF_LINE_GROUPS = ("equipe", "incluso", "nao_incluso", "info")
 
 BLOCK_ORDER = OrderedDict([
     ("estrutura", "Estrutura"),
@@ -276,67 +316,81 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
         for key, items in blocks.items() if items
     ]
 
-    team = []
-    if {"montagem", "desmontagem"} <= cost_codes:
-        team.append("Montagem e desmontagem")
+    # Linhas da página de orçamento que a calculadora deixa marcar e desmarcar: cada uma tem um padrão (a regra
+    # abaixo) e `inputs.pdf_lines` ({"grupo.chave": true/false}) troca o que a pessoa mudou
+    choices = inputs.get("pdf_lines") if isinstance(inputs.get("pdf_lines"), dict) else {}
+    pdf_lines: list[dict] = []
+
+    def pick(group: str, key: str, text: str, default: bool) -> bool:
+        full = f"{group}.{key}"
+        selected = choices[full] if isinstance(choices.get(full), bool) else default
+        pdf_lines.append({"group": group, "key": full, "text": text, "default": default, "selected": selected})
+        return selected
+
+    team = []  # (chave, texto) dos serviços da equipe cobrados na proposta
+    both = {"montagem", "desmontagem"} <= cost_codes
+    if both:
+        team.append(("montagem_desmontagem", "Montagem e desmontagem"))
     for code, label in TEAM_COSTS.items():
-        if code in cost_codes and not (code in ("montagem", "desmontagem") and "Montagem e desmontagem" in team):
-            team.append(label)
+        if code in cost_codes and not (both and code in ("montagem", "desmontagem")):
+            team.append((code, label))
     for cost in costs:
         if cost.get("code") == "mao_de_obra_avulsa":
-            team.append(cost.get("name") or "Montagem")
+            team.append(("mao_de_obra_avulsa", cost.get("name") or "Montagem"))
+    team = [text for key, text in team if pick("equipe", key, text, True)]
     if team:
         block_list.append({"title": "Equipe", "items": team})
 
-    included = []
-    if cost_codes & {"carga", "descarga", "frete"}:
-        included.append("Transporte, carga e descarga em Goiânia")
-    if "entrega_praticavel" in cost_codes:
-        included.append("Entrega e retirada no local")
-    if "frete_manual" in cost_codes:
-        included.append("Deslocamento até o local do evento")
-    if "alimentacao" in cost_codes:
-        included.append("Alimentação da equipe")
-    if "video_led_social" in codes:
-        included.append("Técnico do painel de LED")
-    if "projeto" in cost_codes:
-        included.append("Projeto")
-    if "palco_forrado" in codes:
-        included.append("Forração do palco")
-    if proposal.get("with_invoice"):
-        included.append("Nota fiscal")
+    with_invoice = bool(proposal.get("with_invoice"))
+    included_defaults = {
+        "transporte": bool(cost_codes & {"carga", "descarga", "frete"}),
+        "entrega_local": "entrega_praticavel" in cost_codes,
+        "deslocamento": "frete_manual" in cost_codes,
+        "montagem": False,
+        "alimentacao": "alimentacao" in cost_codes,
+        "tecnico_led": "video_led_social" in codes,
+        "projeto": "projeto" in cost_codes,
+        "forracao": "palco_forrado" in codes,
+        "nota_fiscal": with_invoice,
+    }
+    included = [text for key, text in INCLUDED_LINES.items() if pick("incluso", key, text, included_defaults[key])]
 
+    not_included_defaults = {
+        "montagem": mode == "porta" or (mode == "produto_unico" and not inputs.get("assembly")),
+        "transporte": mode == "porta" or (mode == "produto_unico" and inputs.get("delivery") != "entrega"),
+        "alimentacao": False,
+        "forracao": mode != "produto_unico" and "palco_forrado" not in codes,
+        "projeto": "projeto" not in cost_codes and mode != "produto_unico",
+        "deslocamento": "frete_manual" not in cost_codes,
+        "nota_fiscal": not with_invoice and mode in ("corporativo", "social"),
+    }
     not_included = []
-    if mode == "porta":
-        not_included += ["Montagem e desmontagem", "Transporte: retirada e devolução pelo cliente na LM"]
-    elif mode == "produto_unico" and inputs.get("delivery") != "entrega":
-        not_included.append("Transporte: retirada e devolução pelo cliente na LM")
-    if mode == "produto_unico" and not inputs.get("assembly"):
-        not_included.append("Montagem")
-    if mode != "produto_unico" and "palco_forrado" not in codes:
-        not_included.append("Forração")
-    if "projeto" not in cost_codes and mode != "produto_unico":
-        not_included.append("Projeto")
-    if "frete_manual" not in cost_codes:
-        not_included.append("Deslocamento fora de Goiânia")
-    if not proposal.get("with_invoice") and mode in ("corporativo", "social"):
-        not_included.append("Nota fiscal")
+    for key, text in NOT_INCLUDED_LINES.items():
+        if key == "montagem" and mode == "produto_unico":
+            text = "Montagem"  # produto único: montagem avulsa, sem desmontagem
+        if pick("nao_incluso", key, text, not_included_defaults[key]):
+            not_included.append(text)
 
     event_day = inputs.get("event_date") or customer.get("event_date") or proposal.get("period_start")
     event_end = _event_end(inputs, event_day) if mode in ("corporativo", "social") else None
-    if mode == "porta":
-        header = [f"Retirada: {_fmt_day(inputs.get('pickup_date') or proposal.get('period_start'))}",
-                  f"Devolução: {_fmt_day(inputs.get('return_date'))}",
-                  "Retirada e devolução na LM"]
+    if mode == "porta":  # retirada e devolução na LM: fica no "Local" quando for o caso
+        header = [f"Retirada: {_fmt_day(inputs.get('pickup_date') or proposal.get('period_start'))}"
+                  f" · Devolução: {_fmt_day(inputs.get('return_date'))}"]
     elif mode == "produto_unico":
-        header = [f"Data de uso: {_fmt_day(inputs.get('event_date') or proposal.get('period_start'))}",
-                  "Entrega no local" if inputs.get("delivery") == "entrega" else "Retirada na LM"]
+        use = f"Data de uso: {_fmt_day(inputs.get('event_date') or proposal.get('period_start'))}"
         if inputs.get("end_date"):
-            header.insert(1, f"Devolução: {_fmt_day(inputs.get('end_date'))}")
+            use += f" · Devolução: {_fmt_day(inputs.get('end_date'))}"
+        header = [use]
+        delivery = "Entrega no local" if inputs.get("delivery") == "entrega" else "Retirada na LM"
+        if pick("info", "entrega", delivery, True):
+            header.append(delivery)
     else:
-        header = [f"Data do evento: {_fmt_period(event_day, event_end)}",
-                  f"Local: {_event_venue(inputs, customer, qualification)}",
-                  f"Horário: {_event_time(inputs, qualification)}"]
+        header = [f"Data do evento: {_fmt_period(event_day, event_end)}"]
+    # Local e horário do evento em todos os modos ("a definir" quando a calculadora e o lead não têm)
+    for key, text in (("local", f"Local: {_event_venue(inputs, customer, qualification)}"),
+                      ("horario", f"Horário: {_event_time(inputs, qualification)}")):
+        if pick("info", key, text, True):
+            header.append(text)
 
     price_summary = []
     if show_prices:
@@ -355,7 +409,13 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
             price_summary.append(f"Ajuste: {'-' if adjustment < 0 else '+'}{format_brl(abs(adjustment))}")
 
     model = MODE_MODELS.get(mode, "estrutura")
+    wedding = is_wedding(mode, inputs, customer.get("celebration_type"))
     validity_days = int(settings.get("proposal_validity_days") or 5)
+    invoice_note = "Valor sem nota fiscal." if not with_invoice and mode in ("corporativo", "social") else None
+    if invoice_note and not pick("info", "sem_nota", invoice_note, True):
+        invoice_note = None
+    validity = _validity_text(validity_days, valid_until)
+    cancellation = settings.get("cancellation_text") or "Condições de cancelamento a combinar."
     payment = [settings.get("payment_terms_text") or "Forma de pagamento a combinar.",
                settings.get("down_payment_text") or "Sinal a combinar."]
     return {
@@ -367,12 +427,12 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
         "cover_name": (customer.get("name") or customer.get("company") or "").upper(),
         "cover_date": _cover_day(issued_at, model),
         "issued_day": _fmt_day(issued_at),
-        "mission_page": "pagina2.jpg" if mode != "social" or mission_text(mode, customer.get("celebration_type"))
-        is MISSION_CASAMENTO else "pagina2_sem_texto.jpg",
-        "mission": mission_text(mode, customer.get("celebration_type")),
+        # Casamento: o texto já está na página do Canva; outro evento social: texto genérico por cima da foto
+        "mission_page": "pagina2.jpg" if mode != "social" or wedding else "pagina2_sem_texto.jpg",
+        "mission": mission_text(mode, wedding=wedding),
         "total_label": "INVESTIMENTO" if mode == "social" else "CUSTO TOTAL",
         "version": proposal.get("version") or 1,
-        "title": MODE_TITLES.get(mode, "Proposta"),
+        "title": "Casamento" if wedding else MODE_TITLES.get(mode, "Proposta"),
         "mode": mode,
         "header": header,
         "blocks": block_list,
@@ -381,10 +441,11 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
         "payment": [p for p in payment if p],
         "total": format_brl(proposal.get("total")),
         "price_summary": price_summary,
-        "invoice_note": None if proposal.get("with_invoice") or mode not in ("corporativo", "social")
-        else "Valor sem nota fiscal.",
-        "validity": _validity_text(validity_days, valid_until),
-        "cancellation": settings.get("cancellation_text") or "Condições de cancelamento a combinar.",
+        "invoice_note": invoice_note,
+        "validity": validity if pick("info", "validade", validity, True) else None,
+        "cancellation": cancellation if pick("info", "cancelamento", cancellation, True) else None,
+        # O que a calculadora mostra para marcar e desmarcar (grupo, chave, texto, padrão e se vai no PDF)
+        "pdf_lines": pdf_lines,
     }
 
 
@@ -406,7 +467,7 @@ def _font(name: str) -> str:
 
 
 # Posições do Canva em pontos, com y medido do alto da página (como no PDF exportado).
-# header: linhas de data/local/horário; content: área dos itens dentro do quadro; pill: faixa da forma de
+# header: linhas de data/local/horário (_header_rows); content: área dos itens no quadro; pill: faixa da forma de
 # pagamento; total e terms: valor e condições embaixo; cover_*: linha de base do nome e da data na capa.
 LAYOUTS = {
     "estrutura": {
@@ -444,6 +505,20 @@ TEXT_SCALES = [1 - i * 0.05 for i in range(13)]  # de 100% até 40% para caber n
 MISSION = {"top": 376.3, "size": 25, "step": 34.5, "width": 480}
 COVER_SIZE = 30
 COVER_TRACKING = 2.4  # espaçamento entre letras do nome e da data na capa (medido no Canva)
+HEADER_TOP = 16  # alto do texto da 1ª linha do cabeçalho quando ele tem mais de 3 linhas
+
+
+def _header_rows(count: int, spec: dict) -> list[tuple[float, float]]:
+    """(linha de base, tamanho) de cada linha do cabeçalho da página de preços. Até 3 linhas: as posições do
+    Canva. Mais que isso (porta e produto único: datas, retirada/entrega, local e horário), fonte e entrelinha
+    diminuem juntas para caber entre o alto da página e a 3ª linha do Canva: abaixo dela vem o logo."""
+    size, base, step = spec["size"], spec["base"], spec["step"]
+    if count <= 3:
+        return [(base + i * step, size) for i in range(count)]
+    last, ratio = base + 2 * step, step / size
+    size = min(size, (last - HEADER_TOP) / (ASCENT + (count - 1) * ratio))
+    step = size * ratio
+    return [(last - (count - 1 - i) * step, size) for i in range(count)]
 
 
 class _Writer:
@@ -532,9 +607,8 @@ def _draw_mission(write: _Writer, context: dict):
 
 
 def _draw_prices(write: _Writer, context: dict, layout: dict):
-    header = layout["header"]
-    for i, text in enumerate(context["header"][:3]):
-        write.line(text, header["base"] + i * header["step"], header["size"], max_width=PAGE[0] - 80)
+    for text, (base, size) in zip(context["header"], _header_rows(len(context["header"]), layout["header"])):
+        write.line(text, base, size, max_width=PAGE[0] - 80)
 
     _, rows = _layout_sections(_price_sections(context), layout["content"])
     for kind, text, base, size in rows:

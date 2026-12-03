@@ -4,18 +4,50 @@
 export type Band = "nenhuma" | "voz_violao" | "completa";
 export type EventVariant = "corporativo" | "social";
 
-export interface EventForm {
+/** Horário e local do evento, em todos os tipos de proposta; vão para o cabeçalho do PDF. */
+export interface TimeVenue {
+  /** Hora de início do evento ("19:00"), opcional; vai para o PDF ("19h às 23h"). */
+  start_time: string;
+  /** Hora de término ("23:00"), opcional e só com o início. */
+  end_time: string;
+  /** Local do evento, texto livre e opcional; vai para o PDF e vira o local do lead que ainda não tem um. */
+  venue: string;
+}
+
+export const emptyTimeVenue = (): TimeVenue => ({ start_time: "", end_time: "", venue: "" });
+
+/** Só o que foi preenchido: o término só vai com o início (o backend recusa término sozinho). */
+export function timeVenueInputs(form: TimeVenue): Partial<TimeVenue> {
+  const inputs: Partial<TimeVenue> = {};
+  if (form.start_time) {
+    inputs.start_time = form.start_time;
+    if (form.end_time) inputs.end_time = form.end_time;
+  }
+  if (form.venue.trim()) inputs.venue = form.venue.trim();
+  return inputs;
+}
+
+/** Horário e local salvos numa proposta; horário antigo em texto livre (`event_time`) vira início e término. */
+export function timeVenueFromInputs(inputs: Record<string, unknown>): TimeVenue {
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const hours = inputs.start_time
+    ? { start_time: text(inputs.start_time), end_time: text(inputs.end_time) }
+    : parseTimeRange(inputs.event_time);
+  return { ...hours, venue: text(inputs.venue) };
+}
+
+/** Preenche com o do lead só o que ainda está vazio (o que já foi digitado fica). */
+export function fillTimeVenue<T extends TimeVenue>(form: T, fromLead: TimeVenue): T {
+  return { ...form, ...(form.start_time ? {} : { start_time: fromLead.start_time, end_time: fromLead.end_time }),
+    venue: form.venue || fromLead.venue };
+}
+
+export interface EventForm extends TimeVenue {
   /** Público vindo do lead ou de proposta antiga. Não aparece na tela nem vai ao backend: a Calculadora
    * converte na faixa de som (`sound_system`) assim que o catálogo chega. */
   guests: number;
   /** Faixa de som escolhida na seção Som ("" = não escolhida, "nenhum" = sem sistema de som). */
   sound_system: string;
-  /** Hora de início do evento ("19:00"), obrigatória para salvar; vai para o PDF ("19h às 23h"). */
-  start_time: string;
-  /** Hora de término ("23:00"), opcional. */
-  end_time: string;
-  /** Local do evento, texto livre e opcional; vai para o PDF e vira o local do lead que ainda não tem um. */
-  venue: string;
   /** Data do evento; com `multi_day`, é o primeiro dia. */
   event_date: string;
   /** Evento de mais de um dia: liga a data de fim (`end_date`), que vai para o período da reserva. */
@@ -60,7 +92,7 @@ export interface EventForm {
   extras: Record<string, number>;
 }
 
-export interface SingleProductForm {
+export interface SingleProductForm extends TimeVenue {
   event_date: string;
   end_date: string;
   items: Record<string, number>;
@@ -89,7 +121,7 @@ export const emptyEvent = (variant: EventVariant): EventForm => ({
 });
 
 export const emptySingleProduct = (): SingleProductForm => ({
-  event_date: "", end_date: "", items: {}, delivery: "retirada", assembly: false, assembly_people: 0,
+  ...emptyTimeVenue(), event_date: "", end_date: "", items: {}, delivery: "retirada", assembly: false, assembly_people: 0,
   assembly_days: 1, manual_freight: 0, discount: 0, manual_adjustment: 0,
 });
 
@@ -111,11 +143,7 @@ export function eventInputs(variant: EventVariant, form: EventForm, isAdmin: boo
   const inputs: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, form[k]]));
   inputs.lights = positive(form.lights);
   if (form.sound_system) inputs.sound_system = form.sound_system;
-  if (form.start_time) {
-    inputs.start_time = form.start_time;
-    if (form.end_time) inputs.end_time = form.end_time;
-  }
-  if (form.venue.trim()) inputs.venue = form.venue.trim();
+  Object.assign(inputs, timeVenueInputs(form));
   // Data de fim só com a chave ligada e depois do início; sem ela, o evento é de um dia
   inputs.multi_day = form.multi_day;
   if (form.multi_day && form.end_date && form.end_date !== form.event_date) inputs.end_date = form.end_date;
@@ -131,10 +159,6 @@ export function withServiceDefaults(
   inputs: Partial<EventForm> & { extra_items?: { code: string; qty: number }[]; event_time?: string },
 ): Partial<EventForm> {
   const { extra_items, event_time, ...rest } = inputs;
-  // Proposta antiga: o horário era texto livre ("19h às 23h") e vira início e término quando dá para ler
-  const hours = inputs.start_time
-    ? { start_time: inputs.start_time, end_time: inputs.end_time || "" }
-    : parseTimeRange(event_time);
   return {
     ...rest,
     extras: Object.fromEntries((extra_items || []).map((e) => [e.code, e.qty])),
@@ -142,8 +166,8 @@ export function withServiceDefaults(
     end_date: inputs.end_date || "",
     guests: inputs.guests || 0,
     sound_system: inputs.sound_system || "",
-    ...hours,
-    venue: inputs.venue || "",
+    // Proposta antiga: o horário era texto livre ("19h às 23h") e vira início e término quando dá para ler
+    ...timeVenueFromInputs(inputs),
     sound_enabled: inputs.sound_enabled ?? true,
     stage_video_enabled: inputs.stage_video_enabled ?? true,
     lighting_enabled: inputs.lighting_enabled ?? true,
@@ -158,6 +182,8 @@ export function soundTierFor(guests: number, tiers: [number | null, string][]): 
 export function singleProductInputs(form: SingleProductForm, isAdmin: boolean) {
   return {
     ...form,
+    // Horário e local só quando preenchidos (undefined não vai no JSON)
+    start_time: undefined, end_time: undefined, venue: undefined, ...timeVenueInputs(form),
     end_date: form.end_date || undefined,
     items: Object.entries(positive(form.items)).map(([code, qty]) => ({ code, qty })),
     manual_adjustment: isAdmin ? form.manual_adjustment : 0,

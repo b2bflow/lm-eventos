@@ -93,9 +93,11 @@ class CalculateController(APIView):
         if customer_id and not (isinstance(customer_id, str) and ObjectId.is_valid(customer_id)):
             raise ValueError("Lead inválido.")
         customer = Customer.objects(id=customer_id).first() if customer_id else None
-        result, start, end = service.calculate(request.data.get("mode"), request.data.get("inputs") or {}, customer,
-                                               exclude_proposal=request.data.get("replaces"), user=request.user)
-        return Response({**result.to_dict(), "period_start": start.isoformat(), "period_end": end.isoformat()})
+        mode, inputs = request.data.get("mode"), request.data.get("inputs") or {}
+        result, start, end = service.calculate(mode, inputs, customer, exclude_proposal=request.data.get("replaces"),
+                                               user=request.user)
+        return Response({**result.to_dict(), "period_start": start.isoformat(), "period_end": end.isoformat(),
+                         "pdf_lines": service.pdf_lines(mode, inputs, result, start, customer)})
 
 
 class ProposalListController(APIView):

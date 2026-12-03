@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import {
   CONTACT_TYPE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_STYLES, LOST_REASON_LABELS, ORIGIN_LABELS, OWNER_LABELS,
-  PRODUCT_LABELS, PROPOSAL_MODE_LABELS,
+  PRODUCT_LABELS, proposalModeLabel,
 } from "@/constants/mappings";
 import { formatBRL, formatDateTime, formatDay, phoneDisplay } from "@/lib/format";
 import {
@@ -76,7 +76,7 @@ function LeadHistoryItem({ contactId, lead, inFunnel }: { contactId: string; lea
         <ul className="space-y-1">
           {lead.proposals.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 text-xs rounded bg-secondary/50 px-2 py-1">
-              <span>v{p.version} · {PROPOSAL_MODE_LABELS[p.mode] || p.mode} · {p.status_label}</span>
+              <span>v{p.version} · {proposalModeLabel(p.mode, p.wedding)} · {p.status_label}</span>
               <span className="font-semibold">{formatBRL(p.total)}</span>
             </li>
           ))}

@@ -115,8 +115,8 @@ EVENT_DATE_MODES = ("corporativo", "social")
 
 def _fill_lead_from_proposal(customer: Customer, mode: str, inputs: dict, start: datetime) -> None:
     """O que foi preenchido na calculadora vai para o lead (e para a cotação ativa, que o perfil do WhatsApp
-    lê): produto (pelo modo), data do evento e local. Só preenche o que o lead ainda não tem: o que a IA
-    coletou ou alguém digitou no lead não é trocado."""
+    lê): produto (pelo modo), data do evento, local e, na aba Casamento, o tipo de celebração. Só preenche o que o
+    lead ainda não tem: o que a IA coletou ou alguém digitou no lead não é trocado."""
     lead, quote_fields = {}, {}
     product = MODE_PRODUCTS.get(mode)
     if product and not customer.product:
@@ -126,6 +126,8 @@ def _fill_lead_from_proposal(customer: Customer, mode: str, inputs: dict, start:
     venue = str(inputs.get("venue") or "").strip()
     if venue and not (customer.venue or "").strip():
         lead["venue"] = quote_fields["venue"] = venue
+    if mode == "social" and inputs.get("wedding") is True and not (customer.celebration_type or "").strip():
+        lead["celebration_type"] = quote_fields["celebration_type"] = "Casamento"
     if not lead:
         return
     now = datetime.utcnow()
@@ -218,6 +220,16 @@ class ProposalService:
         venue = inputs.get("venue")  # local do evento: texto livre e opcional ("Centro de Convenções")
         if venue not in (None, "") and (not isinstance(venue, str) or len(venue.strip()) > VENUE_MAX):
             raise ValueError(f"Local do evento inválido (até {VENUE_MAX} caracteres).")
+        wedding = inputs.get("wedding")  # aba Casamento da calculadora: proposta social com o PDF de casamento
+        if wedding is not None and not isinstance(wedding, bool):
+            raise ValueError("Indicação de casamento inválida.")
+        if wedding and mode != "social":
+            raise ValueError("Proposta de casamento é sempre do tipo social.")
+        pdf_lines = inputs.get("pdf_lines")  # linhas do PDF marcadas/desmarcadas: {"incluso.projeto": true}
+        if pdf_lines is not None and (
+                not isinstance(pdf_lines, dict) or len(pdf_lines) > 100
+                or any(not isinstance(k, str) or len(k) > 60 or not isinstance(v, bool) for k, v in pdf_lines.items())):
+            raise ValueError("Linhas do PDF inválidas.")
         table = effective_price_table()
         overrides = inputs.get("price_overrides") or {}
         if not isinstance(overrides, dict):
@@ -391,6 +403,14 @@ class ProposalService:
         return proposal.to_dict()
 
     # --- PDF -------------------------------------------------------------------------------
+
+    @staticmethod
+    def pdf_lines(mode: str, inputs: dict, result, start: datetime, customer: Customer | None) -> list[dict]:
+        """Linhas da página de orçamento que a calculadora marca e desmarca (incluso, não incluso, equipe, local,
+        horário e condições), com o padrão de cada uma: as mesmas regras do PDF, para a prévia."""
+        data = result.to_dict()
+        proposal = {**data, "mode": mode, "inputs": inputs, "costs": data["operational"], "period_start": start}
+        return build_pdf_context(proposal, customer.to_dict() if customer else {}, LmSettings.get().to_dict())["pdf_lines"]
 
     def render_pdf(self, proposal: Proposal, valid_until: datetime | None = None,
                    issued_at: datetime | None = None) -> tuple[bytes, str]:

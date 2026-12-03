@@ -77,6 +77,8 @@ export interface FunnelLead {
   funnel_archived_at?: string | null;
   event_date?: string | null;
   event_title?: string | null;
+  /** Tipo de celebração (casamento, aniversário...), digitado ou coletado pela IA. */
+  celebration_type?: string | null;
   guest_count?: number;
   venue?: string | null;
   quoted_amount?: number;

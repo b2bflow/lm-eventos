@@ -115,6 +115,11 @@ export const PROPOSAL_MODE_LABELS: Record<string, string> = {
   produto_unico: "Produto único",
 };
 
+/** Nome do tipo da proposta; a social feita na aba Casamento da calculadora (`inputs.wedding`) é "Casamento". */
+export function proposalModeLabel(mode: string, wedding?: unknown): string {
+  return mode === "social" && wedding === true ? "Casamento" : PROPOSAL_MODE_LABELS[mode] || mode;
+}
+
 /** Produto do lead pelo modo da proposta (backend: sales proposal_service.MODE_PRODUCTS). */
 export const PROPOSAL_MODE_PRODUCTS: Record<string, string> = {
   porta: "estrutura_porta",

@@ -7,6 +7,7 @@ import { formatBRL } from "@/lib/format";
 import type { SingleProductForm } from "@/lib/quoteForms";
 import type { Catalog } from "@/hooks/useSales";
 import { NumberField, Section, SwitchField } from "./CalcFields";
+import { TimeVenueFields } from "./TimeVenueFields";
 
 const LINES = ["Som", "Iluminação", "Vídeo", "Palco e praticáveis", "Q30", "Q15", "Acessórios"];
 
@@ -38,6 +39,7 @@ export function SingleProductFields({ form, onChange, catalog, isAdmin }: Props)
         </div>
       </div>
       <p className="text-xs text-muted-foreground">Preço de tabela, sem margem. Acima de 1 semana multiplica e vai para aprovação.</p>
+      <TimeVenueFields idPrefix="produto-unico" value={form} onChange={onChange} />
 
       <Section title="Itens">
         <div className="flex gap-2 flex-wrap mb-3">
