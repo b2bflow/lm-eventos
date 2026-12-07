@@ -32,7 +32,7 @@ def test_context_formats_value_blocks_and_conditions():
     assert ctx["total"] == "R$ 12.680,00"
     titles = [b["title"] for b in ctx["blocks"]]
     assert titles == ["Estrutura", "Sonorização", "Iluminação", "Vídeo", "Equipe"]
-    assert ctx["blocks"][0]["items"] == ["01 Gol 3x4 m (Q30)"]  # o kit aparece montado, não peça a peça
+    assert ctx["blocks"][0]["items"] == ["01 Gol 3x4 mts (Q30)"]  # o kit aparece montado, não peça a peça
     assert "08 Par LED" in ctx["blocks"][2]["items"]
     assert "06 m² Painel de LED (social, técnico incluso)" in ctx["blocks"][3]["items"]
     assert ctx["blocks"][-1]["items"] == ["Montagem e desmontagem", "DJ"]
@@ -122,7 +122,7 @@ def test_context_porta_and_single_product():
                                           "qty": 4, "unit": "peça"}], "costs": [], "total": 300},
                               {"name": "Lucas"}, SETTINGS)
     assert porta["header"][0] == "Retirada: 23/10/2026 · Devolução: 26/10/2026"
-    assert porta["blocks"] == [{"title": "Estrutura", "items": ["04 Torre Q30 5 m"]}]
+    assert porta["blocks"] == [{"title": "Estrutura", "items": ["04 Torre Q30 5 mts"]}]
     assert "Montagem e desmontagem" in porta["not_included"]
     single = build_pdf_context({"mode": "produto_unico", "inputs": {"event_date": "2026-11-21", "delivery": "entrega"},
                                 "lines": [], "costs": [{"code": "entrega_praticavel", "subtotal": 150}], "total": 750},
@@ -139,7 +139,7 @@ def test_render_pdf_has_cover_static_pages_and_value():
     assert data.count(b"/Type /Page\n") + data.count(b"/Type /Page ") >= 5  # capa, missão, referências, preços, contato
     assert "INVESTIMENTO: R$ 12.680,00" in trace and "ANA PAULA" in trace and "16/OUTUBRO/2026" in trace
     assert "21/NOVEMBRO/2026" not in trace  # a data do evento não vai na capa
-    assert "Data do evento: 21/11/2026" in trace and "ESTRUTURA" in trace and "01 Gol 3x4 m (Q30)" in trace
+    assert "Data do evento: 21/11/2026" in trace and "ESTRUTURA" in trace and "01 Gol 3x4 mts (Q30)" in trace
     assert file_name(ctx) == "Proposta_LM_Ana_Paula_v1.pdf"
 
 
@@ -238,7 +238,7 @@ def test_item_prices_shown_with_overrides_and_summary():
                              "costs": [{"code": "frete", "subtotal": 200}], "items_total": 1660, "costs_total": 200,
                              "with_invoice": True, "invoice_value": 279, "total": 2139}, {"name": "Lu"}, SETTINGS)
     items = [i for b in ctx["blocks"] for i in b["items"]]
-    assert "04 Torre Q30 5 m: R$ 90,00 cada = R$ 360,00" in items
+    assert "04 Torre Q30 5 mts: R$ 90,00 cada = R$ 360,00" in items
     assert "01 Som até 150: R$ 1.300,00" in items
     assert ctx["price_summary"] == ["Itens: R$ 1.660,00", "Serviços e operação: R$ 200,00", "Nota fiscal: R$ 279,00"]
     trace = []
@@ -251,7 +251,32 @@ def test_item_prices_porta_multiplies_weeks():
             "unit_price": 75.0, "subtotal": 300.0}
     ctx = build_pdf_context({"mode": "porta", "periods": 2, "inputs": {"show_item_prices": True}, "lines": [line],
                              "costs": [], "items_total": 300, "total": 300}, {"name": "Lu"}, SETTINGS)
-    assert ctx["blocks"][0]["items"] == ["02 Torre Q30 5 m: R$ 75,00 cada x 2 semanas = R$ 300,00"]
+    assert ctx["blocks"][0]["items"] == ["02 Torre Q30 5 mts: R$ 75,00 cada x 2 semanas = R$ 300,00"]
+
+
+def test_meters_show_as_mts():
+    """Item cobrado por metro e medida em metros no nome saem como "mts"; m², mm e nomes sem medida ficam."""
+    lines = [
+        {"code": "palco_passa_cabo", "name": "Passa-cabo", "block": "palco", "qty": 10, "unit": "metro"},
+        {"code": "cabo", "name": "Cabo XLR 10m", "block": "outros", "qty": 2, "unit": "unidade"},
+        {"code": "talha", "name": "Talha 2,5 m", "block": "outros", "qty": 1, "unit": "unidade"},
+        {"code": "led", "name": "Painel de LED P3.9 mm", "block": "video", "qty": 6, "unit": "m²"},
+        {"code": "metro_x", "name": "Moving head 230W", "block": "luz", "qty": 2, "unit": "unidade"},
+    ]
+    ctx = build_pdf_context({"mode": "corporativo", "lines": lines, "costs": [], "total": 0}, {"name": "Lu"}, SETTINGS)
+    items = [i for b in ctx["blocks"] for i in b["items"]]
+    assert "10 mts Passa-cabo" in items
+    assert "02 Cabo XLR 10 mts" in items
+    assert "01 Talha 2,5 mts" in items
+    assert "06 m² Painel de LED P3.9 mm" in items
+    assert "02 Moving head 230W" in items
+    assert not any(" m " in f"{i} " or i.endswith(" m") for i in items)
+    # Metro quebrado e preço por metro
+    ctx = build_pdf_context({"mode": "corporativo", "inputs": {"show_item_prices": True}, "costs": [], "total": 225,
+                             "lines": [{"code": "palco_passa_cabo", "name": "Passa-cabo", "block": "palco", "qty": 7.5,
+                                        "unit": "metro", "unit_price": 30.0, "subtotal": 225.0}]},
+                            {"name": "Lu"}, SETTINGS)
+    assert ctx["blocks"][0]["items"] == ["7,5 mts Passa-cabo: R$ 30,00 o metro = R$ 225,00"]
 
 
 # --- API -------------------------------------------------------------------------------------

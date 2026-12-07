@@ -94,6 +94,7 @@ export default function Calculadora() {
   const { data: baseProposal } = useProposal(proposalId);
   const { data: me } = useCurrentUser();
   const isAdmin = isAdminUser(me);
+  const canEditStock = isAdmin || me?.role === "porta"; // mesma regra do Estoque (backend: _can_edit)
 
   // C7: atalho "definir preço" abre a mesma ficha de preço do Estoque (só admin).
   const [priceItemId, setPriceItemId] = useState<string | null>(null);
@@ -464,7 +465,7 @@ export default function Calculadora() {
           ) : (
             <EventFormFields key={mode} variant={eventVariant(mode)} form={events[eventVariant(mode)]}
               onChange={patchEvent(eventVariant(mode))}
-              catalog={catalog} isAdmin={isAdmin} />
+              catalog={catalog} isAdmin={isAdmin} canEditStock={canEditStock} />
           )}
           {ready && pdfLineOptions?.mode === mode && (
             <PdfLinesSection lines={pdfLineOptions.lines} choices={edits[apiMode(mode)].pdfLines}

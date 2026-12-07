@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -12,18 +12,29 @@ import api from "@/services/api";
 import { BILLING_UNITS } from "./constants";
 import { LineSelect } from "./LineSelect";
 
-const empty = (line?: string) => ({
-  name: "", line: line || "Acessórios", billing_unit: "unidade", qty: "", owned: true, price: "",
+const empty = (line?: string, name?: string) => ({
+  name: name || "", line: line || "Acessórios", billing_unit: "unidade", qty: "", owned: true, price: "",
 });
 
-export function NewInventoryItemDialog({ open, onOpenChange, defaultLine, onCreated, canEditPrice }: {
-  open: boolean; onOpenChange: (open: boolean) => void; defaultLine?: string; onCreated: (id: string) => void;
+export interface CreatedInventoryItem { id: string; code: string; name: string }
+
+export function NewInventoryItemDialog({ open, onOpenChange, defaultLine, defaultName, onCreated, canEditPrice }: {
+  open: boolean; onOpenChange: (open: boolean) => void; defaultLine?: string;
+  /** Nome já preenchido (o que foi digitado na busca de Extras da calculadora). */
+  defaultName?: string;
+  onCreated: (id: string, item: CreatedInventoryItem) => void;
   /** Só a Erica (admin) define preço. */
   canEditPrice?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState(empty(defaultLine));
+  const [form, setForm] = useState(empty(defaultLine, defaultName));
   const [saving, setSaving] = useState(false);
+
+  // Cada vez que abre, começa com a linha e o nome de quem abriu
+  useEffect(() => {
+    if (open) setForm(empty(defaultLine, defaultName));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const close = (next: boolean) => {
     if (!next) setForm(empty(defaultLine));
@@ -34,16 +45,17 @@ export function NewInventoryItemDialog({ open, onOpenChange, defaultLine, onCrea
     if (!form.name.trim()) return toast.error("Informe o nome do equipamento.");
     setSaving(true);
     try {
-      const { data } = await api.post<{ id: string }>("/inventory/items/", {
+      const { data } = await api.post<CreatedInventoryItem>("/inventory/items/", {
         name: form.name, line: form.line, billing_unit: form.billing_unit, owned: form.owned,
         qty_total: form.owned && form.qty !== "" ? Math.trunc(Number(form.qty)) : null,
         ...(canEditPrice && form.price.trim() ? { sale_price: form.price } : {}),
       });
-      queryClient.invalidateQueries({ queryKey: ["sales-catalog"] });
-      toast.success(`${form.name} adicionado ao estoque.`);
+      toast.success(`${data.name} adicionado ao estoque.`);
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      // A calculadora só reconhece o item quando o catálogo volta com ele
+      await queryClient.invalidateQueries({ queryKey: ["sales-catalog"] });
       close(false);
-      onCreated(data.id);
+      onCreated(data.id, data);
     } catch (e) {
       toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Não foi possível criar o item.");
     } finally {

@@ -23,9 +23,11 @@ interface Props {
   onChange: (patch: Partial<EventForm>) => void;
   catalog?: Catalog;
   isAdmin: boolean;
+  /** Admin ou a Lúcia: cadastram item novo no estoque pela busca de Extras. */
+  canEditStock?: boolean;
 }
 
-export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: Props) {
+export function EventFormFields({ variant, form, onChange, catalog, isAdmin, canEditStock }: Props) {
   const social = variant === "social";
   const set = <K extends keyof EventForm>(key: K, value: EventForm[K]) => onChange({ [key]: value } as Partial<EventForm>);
   const itemName = (code: string) => catalog?.items.find((i) => i.code === code)?.name || code;
@@ -233,7 +235,8 @@ export function EventFormFields({ variant, form, onChange, catalog, isAdmin }: P
         </Section>
       )}
 
-      <StockExtras idPrefix={variant} catalog={catalog} extras={form.extras || {}} onChange={(v) => set("extras", v)} />
+      <StockExtras idPrefix={variant} catalog={catalog} extras={form.extras || {}} onChange={(v) => set("extras", v)}
+        canCreate={canEditStock} canEditPrice={isAdmin} />
 
       <Section title="Custos operacionais">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

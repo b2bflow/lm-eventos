@@ -173,11 +173,20 @@ def _cover_day(value, model: str) -> str:
     return f"{day.day:02d} DE {month}"
 
 
+METERS = "mts"  # metro no PDF (pedido do João): "10 mts Passa-cabo", "Torre Q30 5 mts"
+# Medida em metros no nome do item ("Torre Q30 5 m", "Gol 3x4 m", "Cabo 10m"); não pega m², m³ nem mm
+METERS_RE = re.compile(r"(\d)\s?m(?![\w²³])")
+
+
+def _meters(text: str) -> str:
+    return METERS_RE.sub(rf"\1 {METERS}", text or "")
+
+
 def _qty(value, unit: str) -> str:
     number = float(value or 0)
     text = f"{int(number):02d}" if number.is_integer() else f"{number:g}".replace(".", ",")
     if unit in ("m²", "metro"):
-        return f"{text} {'m²' if unit == 'm²' else 'm'}"
+        return f"{text} {'m²' if unit == 'm²' else METERS}"
     return text
 
 
@@ -245,8 +254,8 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
 
     def item_text(v: dict) -> str:
         if v.get("text"):
-            return f"{v['text']}: {format_brl(v['subtotal'])}"
-        text = f"{_qty(v['qty'], v['unit'])} {v['name']}"
+            return f"{_meters(v['text'])}: {format_brl(v['subtotal'])}"
+        text = f"{_qty(v['qty'], v['unit'])} {_meters(v['name'])}"
         if not show_prices:
             return text
         unit_price = v["unit_price"] if v["unit_price"] is not None else v["subtotal"]

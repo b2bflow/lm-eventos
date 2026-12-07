@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { PackagePlus, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import type { Catalog, CatalogItem } from "@/hooks/useSales";
+import { NewInventoryItemDialog } from "@/components/domain/inventory/NewInventoryItemDialog";
 import { Section } from "./CalcFields";
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -25,12 +26,19 @@ interface Props {
   /** Itens avulsos e kits do formulário ({código: quantidade}); aqui só aparecem os que não são kit. */
   extras: Record<string, number>;
   onChange: (extras: Record<string, number>) => void;
+  /** Quem edita o estoque (admin ou a Lúcia) cadastra item novo direto da busca. */
+  canCreate?: boolean;
+  /** Só a Erica (admin) define o preço do item novo. */
+  canEditPrice?: boolean;
 }
 
 /** "Extras": busca qualquer item alugável do estoque e soma ao orçamento como item avulso (extra_items).
+ * Item que não está no estoque pode ser cadastrado ali mesmo e já entra no orçamento.
  * Os kits ficam na seção "Kits do estoque". */
-export function StockExtras({ idPrefix, catalog, extras, onChange }: Props) {
+export function StockExtras({ idPrefix, catalog, extras, onChange, canCreate, canEditPrice }: Props) {
   const [query, setQuery] = useState("");
+  // Nome digitado na busca que vai para o cadastro de item novo (null = fechado)
+  const [creating, setCreating] = useState<string | null>(null);
   const byCode = useMemo(() => new Map((catalog?.items || []).map((i) => [i.code, i])), [catalog]);
   const searchable = useMemo(() => (catalog?.items || []).filter((i) => !i.is_kit), [catalog]);
 
@@ -64,6 +72,7 @@ export function StockExtras({ idPrefix, catalog, extras, onChange }: Props) {
     setQty(code, (extras[code] || 0) + 1);
     setQuery("");
   };
+  const startCreate = () => setCreating(query.trim());
 
   return (
     <Section title="Extras">
@@ -80,6 +89,9 @@ export function StockExtras({ idPrefix, catalog, extras, onChange }: Props) {
             if (e.key === "Enter" && results[0]) {
               e.preventDefault();
               add(results[0].code);
+            } else if (e.key === "Enter" && terms.length > 0 && canCreate) {
+              e.preventDefault();
+              startCreate();
             } else if (e.key === "Escape") setQuery("");
           }}
           placeholder={catalog ? "Buscar item do estoque (nome ou código)" : "Carregando estoque..."}
@@ -92,7 +104,11 @@ export function StockExtras({ idPrefix, catalog, extras, onChange }: Props) {
 
       {terms.length > 0 && (
         <div className="mt-2 rounded-lg border divide-y max-h-80 overflow-y-auto" role="listbox" aria-label="Itens encontrados">
-          {results.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nenhum item encontrado.</p>}
+          {results.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              Nenhum item encontrado.{!canCreate && " Só admin ou a Lúcia cadastram item novo no estoque."}
+            </p>
+          )}
           {results.map((item, index) => (
             <button key={item.code} type="button" role="option" aria-selected={index === 0}
               onClick={() => add(item.code)}
@@ -108,7 +124,21 @@ export function StockExtras({ idPrefix, catalog, extras, onChange }: Props) {
               </span>
             </button>
           ))}
+          {canCreate && (
+            <button type="button" onClick={startCreate}
+              className={cn("w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-primary hover:bg-secondary transition-colors",
+                results.length === 0 && "bg-secondary/50")}>
+              <PackagePlus className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 truncate">Cadastrar "<span className="font-medium">{query.trim()}</span>" no estoque</span>
+            </button>
+          )}
         </div>
+      )}
+
+      {canCreate && (
+        <NewInventoryItemDialog open={creating !== null} onOpenChange={(open) => !open && setCreating(null)}
+          defaultName={creating ?? undefined} canEditPrice={canEditPrice}
+          onCreated={(_, item) => add(item.code)} />
       )}
 
       {added.length > 0 ? (
