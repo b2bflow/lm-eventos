@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import api from "@/services/api";
 import { cn } from "@/lib/utils";
 import { formatBRL, phoneDisplay } from "@/lib/format";
@@ -41,6 +42,9 @@ const eventVariant = (m: Mode): "corporativo" | "social" => (m === "corporativo"
 const isWeddingText = (value: unknown) => typeof value === "string" && /casamento/i.test(value);
 
 const PORTA_LINES = ["Q30", "Q15", "Acessórios"];
+// Forma de pagamento: as opções vêm do catálogo (backend sales/payment.py); enquanto carrega, só o padrão
+const DEFAULT_PAYMENT = "a_definir";
+const PAYMENT_FALLBACK = [{ key: DEFAULT_PAYMENT, label: "A definir" }];
 const MODES: Mode[] = ["porta", "corporativo", "show", "casamento", "social", "produto_unico"];
 const API_MODES: ApiMode[] = ["porta", "corporativo", "show", "social", "produto_unico"];
 
@@ -126,6 +130,8 @@ export default function Calculadora() {
   const [edits, setEdits] = useState<Record<ApiMode, Edits>>(noEdits);
   // Valores dos itens no PDF: desligado por padrão (o PDF lista só os itens e o total)
   const [showItemPrices, setShowItemPrices] = useState(false);
+  // Forma de pagamento do PDF (todas as propostas): "A definir" por padrão
+  const [paymentMethod, setPaymentMethod] = useState(DEFAULT_PAYMENT);
   const patchEdits = (patch: Partial<Edits>) =>
     setEdits((e) => ({ ...e, [apiMode(mode)]: { ...e[apiMode(mode)], ...patch } }));
   const editing = {
@@ -210,6 +216,8 @@ export default function Calculadora() {
     if (!baseProposal) return;
     const inputs = baseProposal.inputs as Record<string, unknown>;
     setShowItemPrices(inputs.show_item_prices === true);
+    // Proposta salva antes da opção conta como "A definir"
+    setPaymentMethod(typeof inputs.payment_method === "string" && inputs.payment_method ? inputs.payment_method : DEFAULT_PAYMENT);
     setEdits((e) => ({
       ...e,
       [baseProposal.mode]: {
@@ -249,6 +257,7 @@ export default function Calculadora() {
       ...(finalTotal !== null ? { final_total: finalTotal } : {}),
       ...(Object.keys(pdfLines).length ? { pdf_lines: pdfLines } : {}),
       show_item_prices: showItemPrices,
+      payment_method: paymentMethod,
     };
     if (mode === "porta") {
       return {
@@ -263,7 +272,7 @@ export default function Calculadora() {
     // Social diz sempre se é casamento: a aba escolhida decide o texto do PDF, não o tipo de celebração do lead
     const wedding = variant === "social" ? { wedding: mode === "casamento" } : {};
     return { ...eventInputs(variant, events[variant], isAdmin), ...wedding, ...edited };
-  }, [mode, pickup, returnDate, portaPlace, items, events, single, isAdmin, edits, showItemPrices]);
+  }, [mode, pickup, returnDate, portaPlace, items, events, single, isAdmin, edits, showItemPrices, paymentMethod]);
 
   // Modo e entradas esperam juntos: trocar de modo não manda as entradas do modo anterior (400 piscando)
   const debounced = useDebounced({ mode, inputs }, 500);
@@ -489,6 +498,17 @@ export default function Calculadora() {
           )}
           <QuoteSummary result={ready ? preview.data : undefined} loading={preview.isFetching} error={ready ? previewError : null}
             editing={editing} />
+          <div className="glass rounded-2xl border border-border/50 px-4 py-3 space-y-1.5">
+            <Label htmlFor="payment-method" className="text-sm">Forma de pagamento</Label>
+            <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+              <SelectTrigger id="payment-method" className="h-auto min-h-10 text-left [&>span]:line-clamp-none"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(catalog?.payment_methods ?? PAYMENT_FALLBACK).map((option) => (
+                  <SelectItem key={option.key} value={option.key}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="glass rounded-2xl border border-border/50 px-4 py-3 flex items-center justify-between gap-3">
             <Label htmlFor="show-item-prices" className="text-sm cursor-pointer">
               Mostrar valores dos itens na proposta

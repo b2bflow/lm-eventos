@@ -9,6 +9,7 @@ from crm.models.lm_settings_model import LmSettings
 from crm.services.pipeline_service import PermissionDeniedError
 from inventory.lines import available_lines
 from sales.catalog import CATALOG, OPERATIONAL_COSTS, SOCIAL_BASIC_PACKAGE
+from sales.payment import DEFAULT_PAYMENT, payment_options
 from sales.services.pricing_service import effective_price_table, price_settings, update_price_settings
 from sales.services.proposal_service import ProposalService, valid_pdf_token
 from sales.services.quote_calculator import unit_price
@@ -64,6 +65,8 @@ class CatalogController(APIView):
             "social_basic_package": SOCIAL_BASIC_PACKAGE,
             "social_max_guests": cfg.social_max_guests,
             "social_max_total": cfg.social_max_total,
+            "payment_methods": payment_options(),
+            "default_payment_method": DEFAULT_PAYMENT,
         })
 
 

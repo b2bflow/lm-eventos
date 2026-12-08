@@ -45,6 +45,9 @@ export interface Catalog {
     operational: string[];
   };
   social_max_guests: number;
+  /** Formas de pagamento da proposta, na ordem do seletor (backend sales/payment.py). */
+  payment_methods?: { key: string; label: string }[];
+  default_payment_method?: string;
   social_max_total: number;
 }
 

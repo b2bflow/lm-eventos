@@ -40,6 +40,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as pdf_canvas
 
 from sales.formatting import event_time_label, format_brl
+from sales.payment import payment_lines
 from sales.services.proposal_defaults import (  # noqa: F401 (MISSION_* importados por quem usava daqui)
     ITEM_LABELS, ITEM_PARTS, MISSION_CASAMENTO, MISSION_CORPORATIVO, MISSION_ESTRUTURA, MISSION_SOCIAL, MODE_MODELS,
     PAGE_SIZE, default_template, is_wedding, mission_text,
@@ -380,8 +381,10 @@ def build_pdf_context(proposal: dict, customer: dict, settings: dict, valid_unti
     cancellation = settings.get("cancellation_text") or "Condições de cancelamento a combinar."
     if not pick("info", "cancelamento", cancellation, True):
         cancellation = None
-    payment = [p for p in (settings.get("payment_terms_text") or "Forma de pagamento a combinar.",
-                           settings.get("down_payment_text") or "Sinal a combinar.") if p]
+    # Forma de pagamento escolhida na calculadora; proposta antiga, sem a opção, fica com o texto das configurações
+    payment = payment_lines(inputs.get("payment_method")) or [
+        p for p in (settings.get("payment_terms_text") or "Forma de pagamento a combinar.",
+                    settings.get("down_payment_text") or "Sinal a combinar.") if p]
     mission = mission_text(mode, wedding=wedding)
     total_label = "INVESTIMENTO" if mode == "social" else "CUSTO TOTAL"
     cover_name = (customer.get("name") or customer.get("company") or "").upper()

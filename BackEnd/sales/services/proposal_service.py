@@ -19,6 +19,7 @@ from crm.services.pipeline_service import PermissionDeniedError
 from inventory.services.inventory_service import InventoryService
 from sales.formatting import format_brl, valid_clock
 from sales.models import STATUS_LABELS, Proposal
+from sales.payment import DEFAULT_PAYMENT, valid_payment
 from sales.services.pricing_service import calc_config, effective_price_table
 from sales.services.proposal_pdf import VENUE_MAX, build_pdf_context, file_name as pdf_file_name, render_pdf
 from sales.services.proposal_texts import apply_texts, carry_over
@@ -250,6 +251,8 @@ class ProposalService:
                 not isinstance(pdf_lines, dict) or len(pdf_lines) > 100
                 or any(not isinstance(k, str) or len(k) > 60 or not isinstance(v, bool) for k, v in pdf_lines.items())):
             raise ValueError("Linhas do PDF inválidas.")
+        if not valid_payment(inputs.get("payment_method")):  # forma de pagamento (sales/payment.py)
+            raise ValueError("Forma de pagamento inválida.")
         table = effective_price_table()
         overrides = inputs.get("price_overrides") or {}
         if not isinstance(overrides, dict):
@@ -290,8 +293,16 @@ class ProposalService:
         data = result.to_dict()
 
         last = Proposal.objects(customer=customer).order_by("-version").first()
+        texts = {}
         if replaces:
             previous = _proposal(replaces)
+            # Textos editados no PDF que não dependem do cálculo (capa, pagamento...) seguem na nova versão; o
+            # pagamento editado só segue se a forma de pagamento escolhida na calculadora não mudou (proposta sem a
+            # opção conta como "a definir")
+            texts = carry_over(previous.pdf_texts)
+            method = inputs.get("payment_method") or DEFAULT_PAYMENT
+            if method != ((previous.inputs or {}).get("payment_method") or DEFAULT_PAYMENT):
+                texts.pop("payment", None)
             if previous.customer.id != customer.id or previous.opportunity_id:
                 raise ValueError("A proposta substituída não é do lead atual deste cliente.")
             if previous.status == "aceita":
@@ -310,9 +321,7 @@ class ProposalService:
             status="aguardando_aprovacao" if result.locked else "rascunho", lock_reasons=data["lock_reasons"],
             warnings=data["warnings"], requires_technical_visit=data["requires_technical_visit"],
             requires_meeting=data["requires_meeting"],
-            period_start=start, period_end=end,
-            # Textos editados no PDF que não dependem do cálculo (capa, pagamento...) seguem na nova versão
-            pdf_texts=carry_over(previous.pdf_texts) if replaces else {},
+            period_start=start, period_end=end, pdf_texts=texts,
         ).save()
         ServiceLogRepository.create_log(
             customer=customer, operator_id=_operator(user), action_type="LEAD_UPDATED",
