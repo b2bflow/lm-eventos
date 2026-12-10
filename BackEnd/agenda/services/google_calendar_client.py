@@ -7,10 +7,11 @@ Credenciais nunca ficam no repositório:
 """
 import base64
 import binascii
+import hashlib
 import json
 import os
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from crm.models.lm_settings_model import LmSettings
 from crm.services.business_hours import to_utc_naive
@@ -24,6 +25,16 @@ ORIGIN_KEY, ORIGIN_VALUE = "origem", "lm-eventos"
 
 class GoogleNotConfigured(Exception):
     """Integração sem client secret ou sem autorização da conta."""
+
+
+class GoogleTokenRejected(GoogleNotConfigured):
+    """O Google recusou o refresh token (invalid_grant): o acesso expirou ou foi revogado."""
+
+    MESSAGE = ("O Google recusou o acesso da plataforma: a conexão expirou ou foi revogada. "
+               "Conecte o Google Agenda de novo em Configurações > Integrações.")
+
+    def __init__(self, message: str = MESSAGE):
+        super().__init__(message)
 
 
 def _client_config() -> dict:
@@ -67,12 +78,60 @@ def revoke_token(token: str) -> bool:
         return False
 
 
+def _fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:32] if token else ""
+
+
+def token_rejected() -> bool:
+    """O token em uso é o que o Google já recusou (fica desconectado até uma nova autorização)."""
+    rejected = LmSettings.get().google_rejected_token
+    return bool(rejected) and rejected == _fingerprint(refresh_token())
+
+
+def is_token_rejection(error: Exception) -> bool:
+    """invalid_grant na renovação do acesso: token inexistente, expirado ou revogado (não adianta tentar de novo).
+    O Google responde "Bad Request" para token que ele não reconhece e "Token has been expired or revoked"."""
+    try:
+        from google.auth.exceptions import RefreshError
+    except ImportError:  # pragma: no cover - lib sempre instalada no servidor
+        return False
+    return isinstance(error, RefreshError) and "invalid_grant" in str(error)
+
+
+def mark_token_rejected(token: str | None = None) -> bool:
+    """Registra que o Google recusou `token` (padrão: o atual). True só na primeira vez (para avisar uma vez).
+    Token que já foi trocado por uma nova autorização não marca nada."""
+    cfg = LmSettings.get()
+    current = refresh_token()
+    if token and token != current:
+        return False
+    fingerprint = _fingerprint(current)
+    if not fingerprint or cfg.google_rejected_token == fingerprint:
+        return False
+    cfg.google_rejected_token = fingerprint
+    cfg.google_rejected_at = datetime.utcnow()
+    cfg.google_sync_token = ""
+    cfg.save()
+    return True
+
+
+def save_authorization(token: str, expires_in: int | None = None) -> None:
+    """Grava a autorização nova (callback ou google_authorize) e limpa a recusa anterior."""
+    cfg = LmSettings.get()
+    cfg.google_refresh_token = token
+    cfg.google_sync_token = ""
+    cfg.google_rejected_token = ""
+    cfg.google_rejected_at = None
+    cfg.google_token_expires_at = (datetime.utcnow() + timedelta(seconds=int(expires_in))) if expires_in else None
+    cfg.save()
+
+
 def is_configured() -> bool:
     try:
         _client_config()
     except GoogleNotConfigured:
         return False
-    return bool(refresh_token())
+    return bool(refresh_token()) and not token_rejected()
 
 
 def _rfc3339(dt: datetime) -> str:
@@ -99,6 +158,9 @@ def parse_google_datetime(value: dict) -> datetime:
 class GoogleCalendarClient:
     def __init__(self, service=None):
         self._service = service
+        self._fixed = service is not None  # serviço injetado (testes/scripts): usado como está
+        self.token_in_use = ""  # refresh token com que o serviço atual foi montado
+        self.refresh_expires_in: int | None = None  # validade do token da última troca de code, se o Google informar
 
     # --- OAuth ---------------------------------------------------------------------------
 
@@ -119,7 +181,9 @@ class GoogleCalendarClient:
         # A conta pode já ter concedido outros escopos a este client: não tratar isso como erro.
         os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
         flow = self._flow(state, redirect)
-        flow.fetch_token(code=code)
+        response = flow.fetch_token(code=code) or {}
+        # Só vem quando o acesso tem prazo (app do Google em modo de teste: 7 dias; ou acesso por tempo limitado).
+        self.refresh_expires_in = response.get("refresh_token_expires_in")
         token = flow.credentials.refresh_token
         if not token:
             raise GoogleNotConfigured("O Google não devolveu refresh token. Remova o acesso e autorize de novo.")
@@ -129,12 +193,17 @@ class GoogleCalendarClient:
 
     @property
     def service(self):
-        if self._service is None:
+        if self._fixed:
+            return self._service
+        token = refresh_token()
+        if not token:
+            raise GoogleNotConfigured("Conta do Google Agenda não autorizada.")
+        if token_rejected():
+            raise GoogleTokenRejected()
+        # O processo vive mais que a conexão: reconectou (token novo), monta de novo em vez de seguir com o velho.
+        if self._service is None or token != self.token_in_use:
             from google.oauth2.credentials import Credentials
             from googleapiclient.discovery import build
-            token = refresh_token()
-            if not token:
-                raise GoogleNotConfigured("Conta do Google Agenda não autorizada.")
             section = _client_section(_client_config())
             # Sem `scopes`: o refresh herda os escopos concedidos na autorização. Pedir escopos aqui
             # faria um token gerado fora da plataforma (serviço OAuth da b2bflow) falhar com invalid_scope.
@@ -144,6 +213,7 @@ class GoogleCalendarClient:
                 client_id=section.get("client_id"), client_secret=section.get("client_secret"),
             )
             self._service = build("calendar", "v3", credentials=credentials, cache_discovery=False)
+            self.token_in_use = token
         return self._service
 
     def create_event(self, title: str, start: datetime, end: datetime, description: str = "", location: str = "",

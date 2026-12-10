@@ -98,11 +98,19 @@ class LmSettings(Document):
     google_sync_token = StringField(default="")
     google_auto_sync = BooleanField(default=True)  # beat lê o Google a cada 10 min; desligado = só pelo botão
     google_last_sync_at = DateTimeField(null=True)
+    # Token que o Google recusou (invalid_grant: expirou ou foi revogado), pela impressão digital: a integração
+    # fica como desconectada até alguém conectar de novo (vale também para o token da variável de ambiente).
+    google_rejected_token = StringField(default="")
+    google_rejected_at = DateTimeField(null=True)
+    # Validade do acesso quando o Google a informa (refresh_token_expires_in): app em modo de teste = 7 dias.
+    google_token_expires_at = DateTimeField(null=True)
 
     updated_at = DateTimeField(default=datetime.utcnow)
 
     # Campos que nunca saem pela API
-    SECRET_FIELDS = ("google_refresh_token", "google_sync_token")
+    SECRET_FIELDS = ("google_refresh_token", "google_sync_token", "google_rejected_token")
+    # Campos que só o sistema grava (o PATCH de configurações ignora)
+    SYSTEM_FIELDS = ("google_rejected_at", "google_token_expires_at", "google_last_sync_at")
 
     @classmethod
     def get(cls) -> "LmSettings":
@@ -117,7 +125,7 @@ class LmSettings(Document):
         for field in self.SECRET_FIELDS:
             data.pop(field, None)
         data["google_connected"] = bool(self.google_refresh_token)
-        for field in ("updated_at", "google_last_sync_at"):
+        for field in ("updated_at", *self.SYSTEM_FIELDS):
             if isinstance(data.get(field), datetime):
                 data[field] = data[field].isoformat()
         return data

@@ -16,7 +16,9 @@ from urllib.parse import parse_qs, urlparse
 
 from django.core.management.base import BaseCommand, CommandError
 
-from agenda.services.google_calendar_client import GoogleCalendarClient, GoogleNotConfigured, _client_config, _client_section
+from agenda.services.google_calendar_client import (
+    GoogleCalendarClient, GoogleNotConfigured, _client_config, _client_section, save_authorization,
+)
 from crm.models.lm_settings_model import LmSettings
 
 
@@ -72,11 +74,13 @@ class Command(BaseCommand):
         except Exception as e:
             raise CommandError(f"Falha ao trocar o code (ele vale uma vez e por poucos minutos): {e}")
 
-        cfg = LmSettings.get()
-        cfg.google_refresh_token = token
-        cfg.google_sync_token = ""
-        cfg.save()
+        save_authorization(token, client.refresh_expires_in)
         self.stdout.write(self.style.SUCCESS("Autorizado: refresh token gravado no lm_settings."))
+        expires_at = LmSettings.get().google_token_expires_at
+        if expires_at:
+            self.stdout.write(self.style.WARNING(
+                f"O Google deu prazo a este acesso: vale até {expires_at:%d/%m/%Y %H:%M} UTC "
+                "(app em modo de teste no Google Cloud). Publique o app para o acesso não expirar."))
         if options["env_file"]:
             _write_env(Path(options["env_file"]), token)
             self.stdout.write(self.style.SUCCESS(f"GOOGLE_REFRESH_TOKEN gravado em {options['env_file']}."))

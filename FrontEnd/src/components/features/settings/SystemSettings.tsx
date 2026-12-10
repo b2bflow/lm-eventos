@@ -19,6 +19,11 @@ interface GoogleStatus {
   auto_sync: boolean;
   last_sync_at: string | null;
   token_from_env: boolean;
+  /** O Google recusou o acesso (expirou ou foi revogado): precisa conectar de novo. */
+  rejected: boolean;
+  rejected_at: string | null;
+  /** Prazo do acesso, quando o Google informa (app em modo de teste: 7 dias). */
+  token_expires_at: string | null;
 }
 
 function errorDetail(error: unknown, fallback: string) {
@@ -40,7 +45,8 @@ export function SystemSettings() {
   const sync = useMutation({
     mutationFn: async () => (await api.post("/agenda/google/sync/")).data,
     onSuccess: () => { toast.success("Agenda sincronizada com o Google."); refresh(); },
-    onError: (error) => toast.error(errorDetail(error, "Falha ao sincronizar.")),
+    // A falha pode ter sido o Google recusando o acesso: o status passa a mostrar "Conexão expirada".
+    onError: (error) => { toast.error(errorDetail(error, "Falha ao sincronizar.")); refresh(); },
   });
 
   const autoSync = useMutation({
@@ -78,9 +84,11 @@ export function SystemSettings() {
 
   const status = google.connected
     ? { tone: "success" as const, label: "Conectado" }
-    : google.client_configured
-      ? { tone: "warning" as const, label: "Não conectado" }
-      : { tone: "danger" as const, label: "Falta o client secret no servidor" };
+    : google.rejected
+      ? { tone: "danger" as const, label: "Conexão expirada" }
+      : google.client_configured
+        ? { tone: "warning" as const, label: "Não conectado" }
+        : { tone: "danger" as const, label: "Falta o client secret no servidor" };
 
   return (
     <div className="space-y-6">
@@ -98,6 +106,20 @@ export function SystemSettings() {
           </div>
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
         </div>
+
+        {google.rejected && (
+          <div role="alert" className="relative z-10 mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-foreground">
+            O Google recusou o acesso da plataforma{google.rejected_at ? ` em ${formatDateTime(google.rejected_at)}` : ""}: a conexão
+            expirou ou foi revogada. Conecte de novo com a conta Contato LM. Os agendamentos feitos nesse meio tempo vão para o
+            Google ao conectar (reuniões online ganham o link do Meet).
+          </div>
+        )}
+        {google.connected && google.token_expires_at && (
+          <p className="relative z-10 mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-foreground">
+            O Google deu prazo a este acesso: vale até {formatDateTime(google.token_expires_at)}. Depois disso, é preciso conectar
+            de novo (o app do Google Cloud está em modo de teste; publicado, o acesso não expira).
+          </p>
+        )}
 
         <dl className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-6">
           <div>
@@ -135,11 +157,11 @@ export function SystemSettings() {
             </>
           ) : (
             <Button onClick={connect} disabled={!google.client_configured}>
-              <Link2 className="w-4 h-4 mr-2" /> Conectar Google Agenda
+              <Link2 className="w-4 h-4 mr-2" /> {google.rejected ? "Conectar de novo" : "Conectar Google Agenda"}
             </Button>
           )}
         </div>
-        {google.token_from_env && (
+        {google.token_from_env && google.connected && (
           <p className="relative z-10 mt-3 text-right text-xs text-muted-foreground">
             Conectado pela variável GOOGLE_REFRESH_TOKEN do servidor: para desconectar, remova-a no Easypanel.
           </p>

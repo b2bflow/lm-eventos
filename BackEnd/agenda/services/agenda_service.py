@@ -6,8 +6,8 @@ from bson import ObjectId
 from agenda.models import EVENT_TYPES, CalendarEvent, EventSeries
 from agenda.services import recurrence as rec
 from agenda.services.google_calendar_client import (
-    ORIGIN_KEY, ORIGIN_VALUE, GoogleCalendarClient, GoogleNotConfigured, is_configured, parse_google_datetime,
-    refresh_token, revoke_token,
+    ORIGIN_KEY, ORIGIN_VALUE, GoogleCalendarClient, GoogleNotConfigured, GoogleTokenRejected, is_configured,
+    is_token_rejection, mark_token_rejected, parse_google_datetime, refresh_token, revoke_token, token_rejected,
 )
 from crm.container import CrmContainer
 from crm.models.custumer_model import Customer
@@ -25,6 +25,13 @@ NEEDS_FREE_SLOT = ("reuniao_online", "visita_tecnica")
 SCOPES = ("this", "following", "all")
 HORIZON = timedelta(days=365)  # ocorrências geradas adiante; depois disso, sob demanda (extend_series)
 KEEP = object()  # PATCH sem `recurrence`: a repetição fica como está
+GOOGLE_REJECTED_WARNING = ("Google Agenda desconectado (o acesso expirou): ficou só na plataforma. "
+                           "Ao conectar de novo, os compromissos futuros vão para o Google.")
+GOOGLE_REJECTED_NOTICE = "\n".join([
+    "Atenção: o Google Agenda se desconectou da plataforma (o Google recusou o acesso: expirou ou foi revogado).",
+    "Até conectar de novo, as reuniões marcadas ficam sem link do Meet e fora do Google Agenda.",
+    "Para reconectar: Configurações > Integrações > Conectar Google Agenda.",
+])
 
 
 class ScheduleConflict(ValueError):
@@ -237,11 +244,26 @@ class AgendaService:
 
     # --- Google ----------------------------------------------------------------------------
 
+    def _google_failed(self, error: Exception, action: str) -> bool:
+        """Registra a falha numa chamada ao Google. Token recusado (invalid_grant) desliga a integração até
+        reconectar e avisa a Erica uma vez. Devolve True nesse caso."""
+        logger.error(f"[Agenda] Falha ao {action} no Google: {error}")
+        if not is_token_rejection(error):
+            return False
+        if mark_token_rejected(getattr(self.google, "token_in_use", None) or None):
+            logger.error("[Agenda] O Google recusou o token (expirou ou foi revogado): integração desconectada.")
+            try:
+                CrmContainer.get_notification_service().notify_erica(GOOGLE_REJECTED_NOTICE)
+            except Exception as e:
+                logger.error(f"[Agenda] Falha ao avisar a Erica da desconexão do Google: {e}")
+        return True
+
     def _google_create(self, event_type: str, title: str, start: datetime, end: datetime, description: str,
                        location: str | None, customer: Customer | None, all_day: bool, rule: dict | None):
         """Cria no Google (evento único ou repetido). Devolve (id, link do Meet, sync_status, erro, avisos)."""
         if not is_configured():
-            return None, None, "local", None, ["Google Agenda não conectado: evento salvo só na plataforma."]
+            return None, None, "local", None, [GOOGLE_REJECTED_WARNING if token_rejected()
+                                               else "Google Agenda não conectado: evento salvo só na plataforma."]
         try:
             created = self.google.create_event(
                 title, start, end, description=description or "", location=location or "",
@@ -251,19 +273,23 @@ class AgendaService:
             )
             return created.get("id"), _meet_link(created), "sincronizado", None, []
         except Exception as e:
-            logger.error(f"[Agenda] Falha ao criar evento no Google: {e}")
+            if self._google_failed(e, "criar evento"):
+                return None, None, "erro", "Google recusou o acesso (conexão expirada)", [GOOGLE_REJECTED_WARNING]
             return None, None, "erro", str(e)[:300], ["Não foi possível criar no Google Agenda; o evento ficou só na plataforma."]
 
     def _push(self, action, warnings: list[str]) -> str | None:
         """Aplica uma mudança no Google. None = aplicada; senão o motivo (e o aviso vai para `warnings`)."""
         if not is_configured():
-            warnings.append("Google Agenda não conectado: a mudança ficou só na plataforma.")
+            warnings.append(GOOGLE_REJECTED_WARNING if token_rejected()
+                            else "Google Agenda não conectado: a mudança ficou só na plataforma.")
             return "não conectado"
         try:
             action()
             return None
         except Exception as e:
-            logger.error(f"[Agenda] Falha ao alterar no Google: {e}")
+            if self._google_failed(e, "alterar"):
+                warnings.append(GOOGLE_REJECTED_WARNING)
+                return "Google recusou o acesso (conexão expirada)"
             warnings.append("Não foi possível alterar no Google Agenda; a mudança ficou só na plataforma.")
             return str(e)[:300]
 
@@ -645,7 +671,7 @@ class AgendaService:
                 try:
                     self.google.delete_event(event.google_event_id)
                 except Exception as e:
-                    logger.error(f"[Agenda] Falha ao remover do Google: {e}")
+                    self._google_failed(e, "remover evento")
             event.save()
         elif scope == "all" or not event.original_start or event.original_start <= series.start:
             series.status = "cancelado"
@@ -657,7 +683,7 @@ class AgendaService:
                 try:
                     self.google.delete_event(series.google_event_id)
                 except Exception as e:
-                    logger.error(f"[Agenda] Falha ao remover a série do Google: {e}")
+                    self._google_failed(e, "remover a série")
         else:
             series.rule = rec.truncate_before(series.rule, event.original_start)
             series.updated_at = now
@@ -678,18 +704,25 @@ class AgendaService:
 
     def sync_from_google(self) -> dict:
         if not is_configured():
+            if token_rejected():
+                raise GoogleTokenRejected()
             raise GoogleNotConfigured("Google Agenda não conectado.")
         cfg = LmSettings.get()
         try:
-            items, next_token = self.google.list_events(
-                time_min=datetime.utcnow() - timedelta(days=30), sync_token=cfg.google_sync_token or None)
+            try:
+                items, next_token = self.google.list_events(
+                    time_min=datetime.utcnow() - timedelta(days=30), sync_token=cfg.google_sync_token or None)
+            except Exception as e:
+                if "410" in str(e) or "fullSyncRequired" in str(e):
+                    cfg.google_sync_token = ""
+                    cfg.save()
+                    items, next_token = self.google.list_events(time_min=datetime.utcnow() - timedelta(days=30))
+                else:
+                    raise
         except Exception as e:
-            if "410" in str(e) or "fullSyncRequired" in str(e):
-                cfg.google_sync_token = ""
-                cfg.save()
-                items, next_token = self.google.list_events(time_min=datetime.utcnow() - timedelta(days=30))
-            else:
-                raise
+            if self._google_failed(e, "ler a agenda"):
+                raise GoogleTokenRejected() from e
+            raise
         created = updated = removed = 0
         for item in items:
             existing = CalendarEvent.objects(google_event_id=item["id"]).first() or self._own_occurrence(item)
@@ -728,7 +761,45 @@ class AgendaService:
             cfg.google_sync_token = next_token
         cfg.google_last_sync_at = datetime.utcnow()
         cfg.save()
-        return {"created": created, "updated": updated, "removed": removed}
+        return {"created": created, "updated": updated, "removed": removed, "pushed": self.push_pending()}
+
+    def push_pending(self, now: datetime | None = None) -> int:
+        """Leva ao Google os compromissos futuros da plataforma que não chegaram lá (Google fora do ar, não
+        conectado ou com o acesso expirado): cria os que não existem lá (reunião online ganha o link do Meet) e
+        reaplica a versão atual dos que mudaram aqui. Roda ao conectar e a cada sincronização.
+        Eventos que se repetem ficam de fora (exceções por ocorrência não dá para reconstruir com segurança)."""
+        if not is_configured():
+            return 0
+        now = now or datetime.utcnow()
+        pending = CalendarEvent.objects(status="confirmado", source="lm", series_id=None, end__gt=now,
+                                        sync_status__in=["erro", "local"], type__in=list(SCHEDULABLE))
+        pushed = 0
+        for event in pending.order_by("start"):
+            try:
+                if event.google_event_id:
+                    self.google.update_event(event.google_event_id, title=event.title, start=event.start,
+                                             end=event.end, description=event.description or "",
+                                             location=event.location or "", all_day=bool(event.all_day))
+                else:
+                    customer = event.customer
+                    created = self.google.create_event(
+                        event.title, event.start, event.end, description=event.description or "",
+                        location=event.location or "", all_day=bool(event.all_day),
+                        with_meet=event.type == "reuniao_online" and not event.meet_link,
+                        attendees=[customer.email] if customer and customer.email else None)
+                    event.google_event_id = created.get("id")
+                    event.meet_link = event.meet_link or _meet_link(created)
+            except Exception as e:
+                if self._google_failed(e, "enviar compromisso pendente"):
+                    break
+                event.sync_status, event.sync_error = "erro", str(e)[:300]
+                event.save()
+                continue
+            event.sync_status, event.sync_error = "sincronizado", None
+            event.updated_at = datetime.utcnow()
+            event.save()
+            pushed += 1
+        return pushed
 
     @staticmethod
     def _own_series(item: dict) -> EventSeries | None:
@@ -758,6 +829,9 @@ class AgendaService:
         cfg.google_refresh_token = ""
         cfg.google_sync_token = ""
         cfg.google_last_sync_at = None
+        cfg.google_rejected_token = ""
+        cfg.google_rejected_at = None
+        cfg.google_token_expires_at = None
         cfg.save()
         removed = CalendarEvent.objects(source="google").delete()
         return {"disconnected": True, "mirror_removed": removed}

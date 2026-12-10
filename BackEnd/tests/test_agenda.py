@@ -133,7 +133,7 @@ def test_sync_brings_google_events_and_cancellations(api_client, google):
          "end": {"dateTime": "2026-10-22T11:00:00-03:00"}},
         {"id": "x2", "status": "confirmed", "summary": "Feriado", "start": {"date": "2026-11-02"}, "end": {"date": "2026-11-03"}},
     ]
-    assert api_client.post("/api/v1/agenda/google/sync/").data == {"created": 2, "updated": 0, "removed": 0}
+    assert api_client.post("/api/v1/agenda/google/sync/").data == {"created": 2, "updated": 0, "removed": 0, "pushed": 0}
     event = CalendarEvent.objects.get(google_event_id="x1")
     assert event.start == datetime(2026, 10, 22, 13, 0) and event.type == "externo"
     # Dia inteiro: meia-noite de Brasília (03h UTC), não meia-noite UTC (que cairia às 21h do dia anterior).
@@ -436,7 +436,7 @@ def test_sync_keeps_own_series_and_does_not_duplicate_them(api_client, google):
         {"id": "velho", "status": "confirmed", "summary": "Antigo", "extendedProperties": {"private": {"origem": "lm-eventos"}},
          "start": {"dateTime": "2026-10-22T12:00:00-03:00"}, "end": {"dateTime": "2026-10-22T13:00:00-03:00"}},
     ]
-    assert api_client.post("/api/v1/agenda/google/sync/").data == {"created": 0, "updated": 1, "removed": 0}
+    assert api_client.post("/api/v1/agenda/google/sync/").data == {"created": 0, "updated": 1, "removed": 0, "pushed": 0}
     moved = CalendarEvent.objects.get(google_event_id="g1_outro")
     assert moved.series_id == first["series_id"] and moved.start == datetime(2026, 10, 28, 16)
     assert CalendarEvent.objects.count() == 2

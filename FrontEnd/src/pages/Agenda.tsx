@@ -62,6 +62,8 @@ interface GoogleStatus {
   authorized: boolean;
   connected: boolean;
   redirect_uri: string;
+  /** O Google recusou o acesso (expirou ou foi revogado). */
+  rejected?: boolean;
 }
 
 type View = "day" | "week" | "month" | "list";
@@ -733,7 +735,10 @@ export default function Agenda() {
       toast.success("Agenda sincronizada com o Google.");
       queryClient.invalidateQueries({ queryKey: ["agenda"] });
     },
-    onError: (error) => toast.error(errorDetail(error, "Falha ao sincronizar.")),
+    onError: (error) => {
+      toast.error(errorDetail(error, "Falha ao sincronizar."));
+      queryClient.invalidateQueries({ queryKey: ["agenda-google-status"] });
+    },
   });
 
   const connect = async () => {
@@ -794,7 +799,7 @@ export default function Agenda() {
               <RefreshCw className={cn("w-4 h-4 sm:mr-2", sync.isPending && "animate-spin")} /> <span className="hidden sm:inline">Sincronizar</span>
             </Button>
           ) : isAdminUser(me) && google?.client_configured ? (
-            <Button variant="outline" onClick={connect}><Link2 className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Conectar Google</span></Button>
+            <Button variant="outline" onClick={connect}><Link2 className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">{google.rejected ? "Reconectar Google" : "Conectar Google"}</span></Button>
           ) : null}
           <Button onClick={() => openSchedule()}><CalendarPlus className="w-4 h-4 sm:mr-2" /> <span className="hidden sm:inline">Agendar</span></Button>
         </>
@@ -822,10 +827,11 @@ export default function Agenda() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Legend items={TYPE_LEGEND.map((t) => ({ label: t.label, colorClass: TONE_DOT_CLASSES[TYPE_TONES[t.type]] }))} />
         {google && (
-          <StatusBadge tone={google.connected ? "success" : "warning"}
+          <StatusBadge tone={google.connected ? "success" : google.rejected ? "danger" : "warning"}
             className="whitespace-normal">
             {google.connected ? "Google Agenda conectado"
-              : `Google Agenda não conectado: os agendamentos ficam só na plataforma${google.client_configured ? "" : " (falta o client secret)"}`}
+              : google.rejected ? "Google Agenda desconectado: o acesso expirou. Conecte de novo para os agendamentos irem ao Google"
+                : `Google Agenda não conectado: os agendamentos ficam só na plataforma${google.client_configured ? "" : " (falta o client secret)"}`}
           </StatusBadge>
         )}
       </div>

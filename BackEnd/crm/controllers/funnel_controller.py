@@ -125,7 +125,7 @@ class LmSettingsController(APIView):
     """GET /crm/settings/ (qualquer usuário autenticado) e PATCH (só admin)."""
     permission_classes = [IsAuthenticated]
 
-    READ_ONLY = {"key", "updated_at", "google_connected", *LmSettings.SECRET_FIELDS}
+    READ_ONLY = {"key", "updated_at", "google_connected", *LmSettings.SECRET_FIELDS, *LmSettings.SYSTEM_FIELDS}
 
     def get(self, request):
         return Response(LmSettings.get().to_dict())

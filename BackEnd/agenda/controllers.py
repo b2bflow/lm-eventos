@@ -11,7 +11,8 @@ from rest_framework.views import APIView
 from agenda.services.agenda_service import KEEP, AgendaService, ScheduleConflict
 from crm.services.pipeline_service import PermissionDeniedError
 from agenda.services.google_calendar_client import (
-    GoogleCalendarClient, GoogleNotConfigured, is_configured, redirect_uri, refresh_token,
+    GoogleCalendarClient, GoogleNotConfigured, is_configured, redirect_uri, refresh_token, save_authorization,
+    token_rejected,
 )
 from crm.controllers.customer_controller import CronOrAuthenticated
 from crm.models.lm_settings_model import LmSettings
@@ -127,6 +128,12 @@ class GoogleStatusController(APIView):
             "calendar_id": cfg.google_calendar_id or os.getenv("GOOGLE_CALENDAR_ID", "primary"),
             "auto_sync": cfg.google_auto_sync,
             "last_sync_at": cfg.google_last_sync_at.isoformat() if cfg.google_last_sync_at else None,
+            # O Google recusou o token (expirou ou foi revogado): precisa conectar de novo.
+            "rejected": token_rejected(),
+            "rejected_at": cfg.google_rejected_at.isoformat() if cfg.google_rejected_at and token_rejected() else None,
+            # Prazo do acesso, quando o Google informa (app em modo de teste: 7 dias).
+            "token_expires_at": cfg.google_token_expires_at.isoformat()
+            if cfg.google_token_expires_at and cfg.google_refresh_token else None,
             # Token na variável do servidor: desconectar só removendo GOOGLE_REFRESH_TOKEN no Easypanel.
             "token_from_env": not cfg.google_refresh_token and bool(refresh_token()),
         })
@@ -184,15 +191,20 @@ class GoogleCallbackController(APIView):
             return Response({"detail": "Autorização inválida ou expirada."}, status=status.HTTP_400_BAD_REQUEST)
         if request.query_params.get("error"):
             return redirect(f"{front}/agenda?google=negado")
+        client = GoogleCalendarClient()
         try:
-            token = GoogleCalendarClient().exchange_code(request.query_params.get("code", ""), state)
+            token = client.exchange_code(request.query_params.get("code", ""), state)
         except Exception as e:
             logger.error(f"[Agenda] Falha no callback OAuth: {e}")
             return redirect(f"{front}/agenda?google=erro")
-        cfg = LmSettings.get()
-        cfg.google_refresh_token = token
-        cfg.google_sync_token = ""
-        cfg.save()
+        save_authorization(token, client.refresh_expires_in)
+        try:
+            # Compromissos marcados enquanto o Google estava fora vão para lá agora (com o link do Meet).
+            pushed = service.push_pending()
+            if pushed:
+                logger.info(f"[Agenda] Reconectado: {pushed} compromisso(s) enviados ao Google.")
+        except Exception as e:
+            logger.error(f"[Agenda] Falha ao enviar os compromissos pendentes ao Google: {e}")
         return redirect(f"{front}/agenda?google=ok")
 
 
